@@ -32,6 +32,64 @@
 					</div>
 				</div>
 			</NcModal>
+			<div class="note-buttons">
+				<div id="note-editor-buttons" />
+				<span class="action-buttons">
+					<NcActions v-model:open="actionsOpen" container=".action-buttons" menuAlign="right">
+						<NcActionButton
+							:title="t('notes', 'CTRL + /')"
+							@click="onTogglePreview"
+						>
+							<template v-if="preview" #icon>
+								<PencilOutlineIcon :size="20" />
+							</template>
+							<template v-else #icon>
+								<EyeOutlineIcon :size="20" />
+							</template>
+							{{ preview ? t('notes', 'Edit') : t('notes', 'Preview') }}
+						</NcActionButton>
+						<NcActionButton
+							:class="{ active: fullscreen }"
+							@click="onToggleDistractionFree"
+						>
+							<template #icon>
+								<FullscreenIcon :size="20" />
+							</template>
+							{{ fullscreen ? t('notes', 'Exit full screen') : t('notes', 'Full screen') }}
+						</NcActionButton>
+						<NcActionButton @click="onOpenSidebar">
+							<template #icon>
+								<DockRightIcon :size="20" />
+							</template>
+							{{ t('notes', 'Open sidebar') }}
+						</NcActionButton>
+					</NcActions>
+					<NcActions v-if="note.readonly">
+						<NcActionButton>
+							<template #icon>
+								<PencilOffOutlineIcon :size="20" />
+							</template>
+							{{ t('notes', 'Note is read-only. You cannot change it.') }}
+						</NcActionButton>
+					</NcActions>
+					<NcActions v-if="note.saveError" class="action-error">
+						<NcActionButton @click="onManualSave">
+							<template #icon>
+								<SyncAlertIcon :size="20" fillColor="var(--color-text)" />
+							</template>
+							{{ t('notes', 'Save failed. Click to retry.') }}
+						</NcActionButton>
+					</NcActions>
+					<NcActions v-if="note.conflict" class="action-error">
+						<NcActionButton @click="showConflict = true">
+							<template #icon>
+								<SyncAlertIcon :size="20" fillColor="var(--color-text)" />
+							</template>
+							{{ t('notes', 'Update conflict. Click for resolving manually.') }}
+						</NcActionButton>
+					</NcActions>
+				</span>
+			</div>
 			<div class="note-editor">
 				<div v-show="!note.content" class="placeholder">
 					{{ preview ? t('notes', 'Empty note') : t('notes', 'Write …') }}
@@ -50,61 +108,6 @@
 					@input="onEdit"
 				/>
 			</div>
-			<span class="action-buttons">
-				<NcActions v-model:open="actionsOpen" container=".action-buttons" menuAlign="right">
-					<NcActionButton
-						:title="t('notes', 'CTRL + /')"
-						@click="onTogglePreview"
-					>
-						<template v-if="preview" #icon>
-							<PencilOutlineIcon :size="20" />
-						</template>
-						<template v-else #icon>
-							<EyeOutlineIcon :size="20" />
-						</template>
-						{{ preview ? t('notes', 'Edit') : t('notes', 'Preview') }}
-					</NcActionButton>
-					<NcActionButton
-						:class="{ active: fullscreen }"
-						@click="onToggleDistractionFree"
-					>
-						<template #icon>
-							<FullscreenIcon :size="20" />
-						</template>
-						{{ fullscreen ? t('notes', 'Exit full screen') : t('notes', 'Full screen') }}
-					</NcActionButton>
-					<NcActionButton @click="onOpenSidebar">
-						<template #icon>
-							<DockRightIcon :size="20" />
-						</template>
-						{{ t('notes', 'Open sidebar') }}
-					</NcActionButton>
-				</NcActions>
-				<NcActions v-if="note.readonly">
-					<NcActionButton>
-						<template #icon>
-							<PencilOffOutlineIcon :size="20" />
-						</template>
-						{{ t('notes', 'Note is read-only. You cannot change it.') }}
-					</NcActionButton>
-				</NcActions>
-				<NcActions v-if="note.saveError" class="action-error">
-					<NcActionButton @click="onManualSave">
-						<template #icon>
-							<SyncAlertIcon :size="20" fillColor="var(--color-text)" />
-						</template>
-						{{ t('notes', 'Save failed. Click to retry.') }}
-					</NcActionButton>
-				</NcActions>
-				<NcActions v-if="note.conflict" class="action-error">
-					<NcActionButton @click="showConflict = true">
-						<template #icon>
-							<SyncAlertIcon :size="20" fillColor="var(--color-text)" />
-						</template>
-						{{ t('notes', 'Update conflict. Click for resolving manually.') }}
-					</NcActionButton>
-				</NcActions>
-			</span>
 		</div>
 	</NcAppContent>
 </template>
@@ -476,25 +479,44 @@ export default {
 	min-height: 100%;
 	width: 100%;
 	background-color: var(--color-main-background);
+	display: flex;
+	flex-direction: column;
+	padding: 0 1em 1em;
+}
+
+/* row above the text, stays in view while the note scrolls */
+.note-buttons {
+	position: sticky;
+	top: 0;
+	z-index: 10;
+	display: flex;
+	justify-content: flex-end;
+	gap: calc(var(--default-grid-baseline) / 2);
+	width: 100%;
+	max-width: 90em;
+	margin: 0 auto;
+	padding: var(--default-grid-baseline) 1.5em;
+	font-size: 16px;
+	background-color: var(--color-main-background);
 }
 
 .note-editor {
-	max-width: 47em;
+	position: relative;
+	flex: 1;
+	width: 100%;
+	max-width: 90em;
+	margin: 0 auto;
 	font-size: 16px;
-	padding: 1em;
-	padding-bottom: 0;
+	padding: 1em 1.5em 0;
 }
 
-/* center editor on large screens */
-@media (min-width: 1600px) {
-	.note-editor {
-		margin: 0 auto;
-	}
-	.note-container {
-		padding-inline-end: 250px;
-		transition-duration: var(--animation-quick);
-		transition-property: padding-inline-end;
-	}
+.action-buttons {
+	display: flex;
+	gap: calc(var(--default-grid-baseline) / 2);
+}
+
+.action-buttons .action-error {
+	background-color: var(--color-error);
 }
 
 /* distraction free styles */
@@ -505,34 +527,11 @@ export default {
 	padding: 0;
 }
 
-.note-container.fullscreen .note-editor {
-	margin: 0 auto;
-}
-
 /* placeholder */
 .placeholder {
 	position: absolute;
-	padding: 1em;
+	padding: 1em 1.5em;
 	opacity: 0.5;
-}
-
-/* main editor button */
-.action-buttons {
-	position: fixed;
-	top: 50px;
-	inset-inline-end: 20px;
-	width: var(--default-clickable-area);
-	margin-top: 1em;
-	z-index: 2000;
-}
-
-.action-buttons .action-error {
-	background-color: var(--color-error);
-	margin-top: 1ex;
-}
-
-.note-container.fullscreen .action-buttons {
-	top: 0px;
 }
 
 /* Conflict Modal */
