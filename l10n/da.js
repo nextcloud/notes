@@ -48,7 +48,7 @@ OC.L10N.register(
     "Notes folder" : "Mappe til noter",
     "Show hidden files" : "Vis skjulte filer",
     "Load recently updated note on startup" : "Indlæs den senest opdaterede note ved start",
-    "Mobile apps" : "Mobilapps",
+    "Mobile apps" : "Mobil-apps",
     "Shortcuts" : "Genveje",
     "_Delete category \"{category}\" and its {count} note?_::_Delete category \"{category}\" and its {count} notes?_" : ["Vil du slette kategorien \"{category}\" og dens {count} note?","Vil du slette kategorien \"{category}\" og dens {count} noter?"],
     "Delete category" : "Slet kategori",
