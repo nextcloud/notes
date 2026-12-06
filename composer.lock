@@ -1073,12 +1073,12 @@
             "source": {
                 "type": "git",
                 "url": "https://github.com/nextcloud-deps/ocp.git",
-                "reference": "dd899e2e6a0bf20cd1fc398d6b081d29b1d7cde1"
+                "reference": "ec33eda3831ef8b487303c2825c78a8d0a26b678"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nextcloud-deps/ocp/zipball/dd899e2e6a0bf20cd1fc398d6b081d29b1d7cde1",
-                "reference": "dd899e2e6a0bf20cd1fc398d6b081d29b1d7cde1",
+                "url": "https://api.github.com/repos/nextcloud-deps/ocp/zipball/ec33eda3831ef8b487303c2825c78a8d0a26b678",
+                "reference": "ec33eda3831ef8b487303c2825c78a8d0a26b678",
                 "shasum": ""
             },
             "require": {
@@ -1113,7 +1113,8 @@
                 "issues": "https://github.com/nextcloud-deps/ocp/issues",
                 "source": "https://github.com/nextcloud-deps/ocp/tree/stable33"
             },
-            "time": "2026-11-29T04:28:55+00:00"
+            "time": "2026-12-03T22:43:47+00:00",
+            "published-time": "2026-12-03T22:43:53+00:00"
         },
         {
             "name": "nikic/php-parser",
@@ -2310,7 +2311,8 @@
                 "issues": "https://github.com/php-fig/clock/issues",
                 "source": "https://github.com/php-fig/clock/tree/1.0.0"
             },
-            "time": "2022-11-25T14:36:26+00:00"
+            "time": "2022-11-25T14:36:26+00:00",
+            "published-time": "2022-11-25T14:59:22+00:00"
         },
         {
             "name": "psr/container",
@@ -2363,7 +2365,8 @@
                 "issues": "https://github.com/php-fig/container/issues",
                 "source": "https://github.com/php-fig/container/tree/2.0.2"
             },
-            "time": "2021-11-05T16:47:00+00:00"
+            "time": "2021-11-05T16:47:00+00:00",
+            "published-time": "2021-11-05T16:53:27+00:00"
         },
         {
             "name": "psr/event-dispatcher",
@@ -2413,7 +2416,8 @@
                 "issues": "https://github.com/php-fig/event-dispatcher/issues",
                 "source": "https://github.com/php-fig/event-dispatcher/tree/1.0.0"
             },
-            "time": "2019-01-08T18:20:26+00:00"
+            "time": "2019-01-08T18:20:26+00:00",
+            "published-time": "2019-03-25T15:31:44+00:00"
         },
         {
             "name": "psr/http-client",
@@ -2623,7 +2627,8 @@
             "support": {
                 "source": "https://github.com/php-fig/log/tree/3.0.2"
             },
-            "time": "2024-09-11T13:17:53+00:00"
+            "time": "2024-09-11T13:17:53+00:00",
+            "published-time": "2024-09-11T13:21:14+00:00"
         },
         {
             "name": "sabre/event",
@@ -4759,5 +4764,5 @@
     "platform-overrides": {
         "php": "8.3.37"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
