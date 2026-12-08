@@ -302,11 +302,12 @@ class NoteUtil {
 	 * @throws InsufficientStorageException
 	 */
 	public function ensureSufficientStorage(Folder $folder, int $requiredBytes) : void {
+		/** @var int|float|false $availableBytes */
 		$availableBytes = $folder->getFreeSpace();
-		if ($availableBytes >= 0 && $availableBytes < $requiredBytes) {
+		if ($availableBytes !== false && $availableBytes >= 0 && $availableBytes < $requiredBytes) {
 			$this->util->logger->error(
 				'Insufficient storage in ' . $folder->getPath() . ': '
-				. 'available are ' . $availableBytes . '; '
+				. 'available are ' . (string)$availableBytes . '; '
 				. 'required are ' . $requiredBytes
 			);
 			throw new InsufficientStorageException($requiredBytes . ' are required in ' . $folder->getPath());
