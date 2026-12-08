@@ -91,9 +91,9 @@ class NotesApiController extends ApiController {
 			$exclude = explode(',', $exclude);
 			$note = $this->service->get($this->helper->getUID(), $id);
 			$noteData = $this->helper->getNoteData($note, $exclude);
-			return (new JSONResponse($noteData))
-				->setETag($noteData['etag'])
-			;
+			$response = new JSONResponse($noteData);
+			$response->setETag($noteData['etag']);
+			return $response;
 		});
 	}
 

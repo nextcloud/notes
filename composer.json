@@ -7,7 +7,7 @@
 		"phan/phan": "^6",
 		"php-cs-fixer/shim": "3.95.32",
 		"phpunit/phpunit": "^10",
-		"psalm/phar": "^6.20",
+		"psalm/phar": "^7.16",
 		"squizlabs/php_codesniffer": "^4",
 		"staabm/annotate-pull-request-from-checkstyle": "^1.1.0"
 	},
