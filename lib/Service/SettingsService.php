@@ -157,9 +157,7 @@ class SettingsService {
 		// remove illegal, empty and default settings
 		foreach ($settings as $name => $value) {
 			if (!array_key_exists($name, $this->attrs)) {
-				if (!$writeDefaults) {
-					unset($settings[$name]);
-				}
+				unset($settings[$name]);
 				continue;
 			}
 			if ($value !== null) {

@@ -55,4 +55,20 @@ class SettingsServiceTest extends TestCase {
 			'noteMode' => 'preview',
 		]);
 	}
+
+	public function testIgnoresUnknownParametersWhenWritingDefaults(): void {
+		$this->config->expects($this->once())
+			->method('setUserValue')
+			->with(
+				'user1',
+				Application::APP_ID,
+				'settings',
+				$this->callback(static fn (string $settings): bool => json_decode($settings, true) === ['noteMode' => 'preview']),
+			);
+
+		$this->service->set('user1', [
+			'_route' => 'notes.settings.set',
+			'noteMode' => 'preview',
+		], true);
+	}
 }
