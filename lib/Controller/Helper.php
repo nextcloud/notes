@@ -136,6 +136,9 @@ class Helper {
 		return new JSONResponse($response, $statusCode);
 	}
 
+	/**
+	 * @param callable(): (JSONResponse|\JsonSerializable|array|\stdClass|scalar|null) $respond
+	 */
 	public function handleErrorResponse(callable $respond) : JSONResponse {
 		try {
 			$data = Util::retryIfLocked($respond);

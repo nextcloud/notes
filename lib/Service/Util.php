@@ -19,6 +19,11 @@ class Util {
 	) {
 	}
 
+	/**
+	 * @template T
+	 * @param callable(): T $f
+	 * @return T
+	 */
 	public static function retryIfLocked(callable $f, int $maxRetries = 5, int $sleep = 1) {
 		for ($try = 1; $try <= $maxRetries; $try++) {
 			try {

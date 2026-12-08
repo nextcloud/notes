@@ -200,9 +200,7 @@ class NotesService {
 		$oldParent = $oldFolder->getParent();
 		$targetPath = $targetParent->getPath() . '/' . basename($newCategory);
 		$oldFolder->move($targetPath);
-		if ($oldParent instanceof Folder) {
-			$this->noteUtil->deleteEmptyFolder($oldParent, $notesFolder);
-		}
+		$this->noteUtil->deleteEmptyFolder($oldParent, $notesFolder);
 
 		return [
 			'oldCategory' => $oldCategory,
@@ -232,9 +230,7 @@ class NotesService {
 
 		$parent = $folder->getParent();
 		$folder->delete();
-		if ($parent instanceof Folder) {
-			$this->noteUtil->deleteEmptyFolder($parent, $notesFolder);
-		}
+		$this->noteUtil->deleteEmptyFolder($parent, $notesFolder);
 
 		return [
 			'category' => $category,
