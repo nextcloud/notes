@@ -26,6 +26,9 @@
 					/>
 				</div>
 
+				<NotesCaption v-if="groupedNotes.length === 1 && groupedNotes[0].category && category !== groupedNotes[0].category"
+					:name="categoryToLabel(groupedNotes[0].category)"
+				/>
 				<NotesList v-if="groupedNotes.length === 1"
 					:notes="groupedNotes[0].notes"
 					:showCategoryTitle="category === null"
