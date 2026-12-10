@@ -12,6 +12,31 @@ Types of changes:
 - *Fixed* for any bug fixes.
 - *Security* in case of vulnerabilities.
 
+## 6.1.2
+
+### Added
+
+* Confirmation before deleting individual notes [notes#2138](https://github.com/nextcloud/notes/pull/2138)
+
+### Changed
+
+* Sync AGENTS.md with AI policy update from org template [notes#2142](https://github.com/nextcloud/notes/pull/2142)
+* Align the setup-php pin in phpunit-unit.yml [notes#2131](https://github.com/nextcloud/notes/pull/2131)
+* Name the actual tag in the version-matrix pin comments [notes#2129](https://github.com/nextcloud/notes/pull/2129)
+
+### Fixed
+
+* Ignore unknown request parameters [notes#2152](https://github.com/nextcloud/notes/pull/2152)
+
+### Dependencies
+
+* Fix npm audit [notes#2167](https://github.com/nextcloud/notes/pull/2167)
+* Fix npm audit [notes#2145](https://github.com/nextcloud/notes/pull/2145)
+* Fix npm audit [notes#2137](https://github.com/nextcloud/notes/pull/2137)
+* Update nextcloud/ocp dependency [notes#2166](https://github.com/nextcloud/notes/pull/2166)
+* Update nextcloud/ocp dependency [notes#2144](https://github.com/nextcloud/notes/pull/2144)
+* Update nextcloud/ocp dependency [notes#2136](https://github.com/nextcloud/notes/pull/2136)
+
 ## 6.1.1
 
 ### Added
