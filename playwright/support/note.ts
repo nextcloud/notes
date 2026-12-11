@@ -107,16 +107,16 @@ export async function waitForNoteRoute(page: Page, previousNoteId: number | null
 /**
  * Remove every note of the logged in user, so the app lands on the welcome screen.
  *
- * @param page The page object to use
+ * @param request The request fixture to use
  */
-export async function deleteAllNotes(page: Page): Promise<void> {
+export async function deleteAllNotes(request: APIRequestContext): Promise<void> {
 	const headers = apiHeaders()
 
-	const response = await page.request.get('/index.php/apps/notes/api/v1/notes', { headers })
+	const response = await request.get('/index.php/apps/notes/api/v1/notes', { headers })
 	expect(response.ok()).toBeTruthy()
 
 	for (const note of await response.json()) {
-		const deletion = await page.request.delete(`/index.php/apps/notes/api/v1/notes/${note.id}`, { headers })
+		const deletion = await request.delete(`/index.php/apps/notes/api/v1/notes/${note.id}`, { headers })
 		expect(deletion.ok(), `deleting note ${note.id}`).toBeTruthy()
 	}
 }
