@@ -61,7 +61,7 @@ OC.L10N.register(
     "Create a sample note with Markdown" : "Voorbeeldnotitie met Markdown maken",
     "No notes yet" : "Nog geen notities",
     "Select an image" : "Afbeelding selecteren",
-    "You cannot select images outside of your notes folder. Your notes folder is: {folder}" : "Je kunt geen afbeeldingen kiezen buiten je map voor notities. Je map voor notities is: {folder}",
+    "You cannot select images outside of your notes folder. Your notes folder is: {folder}" : "Je kunt geen afbeeldingen selecteren buiten je map voor notities. Je map voor notities is: {folder}",
     "Wrong image" : "Verkeerde afbeelding",
     "The file was not uploaded. Check your server logs." : "Het bestand is niet geüpload. Bekijk je serverlogboeken.",
     "Upload image" : "Afbeelding uploaden",
