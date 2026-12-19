@@ -199,8 +199,8 @@ test.describe('Zen mode', () => {
 		await editor.expectText(content)
 	})
 
-	test('is not offered while no note is open', async ({ page }) => {
-		await deleteAllNotes(page)
+	test('is not offered while no note is open', async ({ page, request }) => {
+		await deleteAllNotes(request)
 		await page.goto('/index.php/apps/notes/')
 		await expect(page).toHaveURL(/\/welcome$/)
 
