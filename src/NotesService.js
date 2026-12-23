@@ -4,9 +4,9 @@
  */
 
 import axios from '@nextcloud/axios'
-import { showError } from '@nextcloud/dialogs'
+import { showConfirmation, showError } from '@nextcloud/dialogs'
 import { generateUrl } from '@nextcloud/router'
-import { canMoveBoardNote, validBoardCategory } from './BoardCategories.js'
+import { canDeleteBoardNote, canMoveBoardNote, validBoardCategory } from './BoardCategories.js'
 import { applyMetadata, colorChange, conflictCopyDocument, createDocument, instant, mergeConcurrentDocuments, mergeDocuments, needsDocumentDownload, readDocument, visibleBody } from './BoardMetadata.js'
 import { validBoardColor } from './BoardPreferences.js'
 import logger from './Logger.js'
@@ -468,18 +468,55 @@ export function undoDeleteNote(note) {
 		})
 }
 
-export async function deleteNote(noteId, onNoteDeleted) {
+export async function deleteNote(noteId) {
 	store.notes.setNoteAttribute({ noteId, attribute: 'deleting', value: 'deleting' })
 	try {
 		await axios.delete(url('/notes/' + noteId))
 	} catch (err) {
 		logger.error('Deleting note has failed', { noteId, error: err })
 		handleSyncError(t('notes', 'Deleting note {id} has failed.', { id: noteId }), err)
+		store.notes.setNoteAttribute({ noteId, attribute: 'deleting', value: false })
+		return false
 	}
-	// remove note always since we don't know when exactly the error happened
-	// (note could be deleted on server even if an error was thrown)
-	onNoteDeleted()
 	store.notes.removeNote(noteId)
+	return true
+}
+
+export async function confirmAndDeleteBoardNote(noteId) {
+	const note = store.notes.getNote(noteId)
+	if (!canDeleteBoardNote(note) || store.notes.favoritePending[noteId]) {
+		return null
+	}
+	let confirmed
+	try {
+		confirmed = await showConfirmation({
+			name: t('notes', 'Delete note'),
+			text: t('notes', 'Delete note "{title}"?', { title: note.title }, undefined, { escape: false }),
+			labelConfirm: t('notes', 'Delete'),
+			labelReject: t('notes', 'Cancel'),
+			severity: 'warning',
+		})
+	} catch {
+		return null
+	}
+	if (!confirmed) {
+		return null
+	}
+
+	let remote
+	try {
+		remote = await fetchNote(noteId, false)
+		if (!canDeleteBoardNote(remote) || !canDeleteBoardNote(store.notes.getNote(noteId))
+			|| store.notes.favoritePending[noteId] || typeof remote.content !== 'string') {
+			throw new Error('Note cannot be deleted')
+		}
+	} catch (error) {
+		logger.error('Error during preparing note for deletion', { error })
+		showError(t('notes', 'Error during preparing note for deletion.'))
+		return null
+	}
+
+	return await deleteNote(noteId) ? remote : null
 }
 
 const favoriteTimers = new Map()

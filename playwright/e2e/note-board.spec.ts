@@ -425,3 +425,157 @@ test('board opens directly in edit mode, saves only actual changes and discards 
 		await setBoardEnabled(page, false)
 	}
 })
+
+test('can cancel a new board note without creating any file', async ({ page, request }, testInfo) => {
+	const title = uniqueTitle('board-cancel-create', testInfo)
+	const headers = { Authorization: 'Basic ' + Buffer.from(`${process.env.NC_USER ?? 'admin'}:${process.env.NC_PASS ?? 'admin'}`).toString('base64') }
+	const path = '/index.php/apps/notes/api/v1/notes'
+	await login(page)
+	await setBoardEnabled(page, true)
+	try {
+		const composer = page.locator('.notes-board__composer')
+		await page.getByRole('button', { name: 'New note', exact: true }).click()
+		await composer.getByRole('textbox', { name: 'Title' }).fill(title)
+		await composer.getByRole('textbox', { name: 'Note content' }).fill('Discard this content')
+		await composer.getByRole('button', { name: 'Cancel', exact: true }).click()
+		await expect(composer).toHaveCount(0)
+		await page.getByRole('button', { name: 'New note', exact: true }).click()
+		await expect(composer.getByRole('textbox', { name: 'Title' })).toHaveValue('')
+		await expect(composer.getByRole('textbox', { name: 'Note content' })).toHaveValue('')
+		await composer.getByRole('button', { name: 'Cancel', exact: true }).click()
+		const notes = await (await request.get(path, { headers })).json()
+		expect(notes.some((note: { title: string }) => note.title === title)).toBe(false)
+	} finally {
+		await setBoardEnabled(page, false)
+	}
+})
+
+test('dashboard note link opens the configured view and sharing stays inside the popup', async ({ page, request }, testInfo) => {
+	const title = uniqueTitle('board-dashboard-share', testInfo)
+	const headers = { Authorization: 'Basic ' + Buffer.from(`${process.env.NC_USER ?? 'admin'}:${process.env.NC_PASS ?? 'admin'}`).toString('base64') }
+	const path = '/index.php/apps/notes/api/v1/notes'
+	const created = await request.post(path, { headers, data: { title, content: 'Shared body' } })
+	expect(created.ok()).toBeTruthy()
+	const id = (await created.json()).id
+	const link = '/index.php/apps/notes/open/' + id
+	try {
+		await login(page)
+		await setBoardEnabled(page, true)
+		await page.goto(link)
+		await expect(page).toHaveURL(new RegExp('/board/note/' + id + '$'))
+		const dialog = page.locator('.board-note-dialog')
+		const editor = dialog.locator('.CodeMirror')
+		await expect(editor).toBeVisible()
+		await editor.evaluate((element) => {
+			(element as HTMLElement & { CodeMirror: { setValue: (value: string) => void } }).CodeMirror.setValue('Unsaved share draft')
+		})
+		await dialog.getByRole('button', { name: 'Share', exact: true }).click()
+		const sidebar = dialog.locator('[data-cy-notes-sidebar]')
+		await expect(sidebar).toBeVisible()
+		await expect(page.getByText('Internal shares')).toBeVisible({ timeout: 15000 })
+		await expect(page.locator('[data-cy-notes-sidebar]')).toHaveCount(1)
+		await expect(page).toHaveURL(new RegExp('/board/note/' + id + '$'))
+		await sidebar.getByRole('button', { name: 'Close sidebar' }).click()
+		await expect(editor).toBeVisible()
+		await expect(editor.locator('.CodeMirror-code')).toHaveText('Unsaved share draft')
+		await dialog.getByRole('button', { name: 'Undo unsaved changes' }).click()
+		await dialog.locator('.modal-container__close').click()
+		await expect(page).toHaveURL(/\/board$/)
+		await setBoardEnabled(page, false)
+		await page.goto(link)
+		await expect(page).toHaveURL(new RegExp('/note/' + id + '$'))
+		await expect(page.locator('.content-list')).toBeVisible()
+		await expect(page.locator('.board-note-dialog')).toHaveCount(0)
+	} finally {
+		await request.delete(path + '/' + id, { headers })
+		await setBoardEnabled(page, false)
+	}
+})
+
+test('deletes from a card or from the popup and preserves undo in the board view', async ({ page, request }, testInfo) => {
+	const title = uniqueTitle('board-delete', testInfo)
+	const headers = { Authorization: 'Basic ' + Buffer.from(`${process.env.NC_USER ?? 'admin'}:${process.env.NC_PASS ?? 'admin'}`).toString('base64') }
+	const path = '/index.php/apps/notes/api/v1/notes'
+	const created = await request.post(path, { headers, data: { title, content: 'Original Markdown' } })
+	expect(created.ok()).toBeTruthy()
+	try {
+		await login(page)
+		await setBoardEnabled(page, true)
+		await page.getByRole('textbox', { name: 'Search for notes' }).fill(title)
+		const card = page.locator('.board-card').filter({ has: page.getByRole('link', { name: title, exact: true }) })
+		const confirmation = page.getByRole('dialog', { name: 'Delete note', exact: true })
+		const deleteCard = card.getByRole('button', { name: 'Delete note ' + title, exact: true })
+		await deleteCard.click()
+		await confirmation.getByRole('button', { name: 'Cancel', exact: true }).click()
+		await expect(card).toBeVisible()
+		await deleteCard.click()
+		await confirmation.getByRole('button', { name: 'Delete', exact: true }).click()
+		await expect(card).toHaveCount(0)
+		await expect(page).toHaveURL(/\/board$/)
+		await page.getByRole('button', { name: 'Undo Delete', exact: true }).click()
+		await expect(card).toBeVisible()
+
+		await card.getByRole('link', { name: title, exact: true }).click()
+		const dialog = page.locator('.board-note-dialog')
+		await expect(dialog.locator('.CodeMirror')).toBeVisible()
+		await dialog.locator('.action-buttons .action-item__menutoggle').first().click()
+		await page.getByRole('menuitem', { name: 'Delete note', exact: true }).click()
+		await confirmation.getByRole('button', { name: 'Delete', exact: true }).click()
+		await expect(page).toHaveURL(/\/board$/)
+		await expect(dialog).toHaveCount(0)
+		await expect(card).toHaveCount(0)
+		await page.getByRole('button', { name: 'Undo Delete', exact: true }).click()
+		await expect(card).toBeVisible()
+	} finally {
+		const notes = await (await request.get(path, { headers })).json()
+		for (const note of notes.filter((note: { title: string }) => note.title === title)) {
+			await request.delete(path + '/' + note.id, { headers })
+		}
+		await setBoardEnabled(page, false)
+	}
+})
+
+test('read-only notes have preview only, no edit or deletion actions', async ({ page, request }, testInfo) => {
+	const title = uniqueTitle('board-read-only', testInfo)
+	const headers = { Authorization: 'Basic ' + Buffer.from(`${process.env.NC_USER ?? 'admin'}:${process.env.NC_PASS ?? 'admin'}`).toString('base64') }
+	const path = '/index.php/apps/notes/api/v1/notes'
+	const created = await request.post(path, { headers, data: { title, content: '- [ ] Read-only task' } })
+	expect(created.ok()).toBeTruthy()
+	const id = (await created.json()).id
+	try {
+		await login(page)
+		await page.route('**/apps/notes/api/v1/notes?exclude=content', async (route) => {
+			const response = await route.fetch()
+			const notes = await response.json()
+			await route.fulfill({ response, json: notes.map((note: { id: number }) => note.id === id ? { ...note, readonly: true, deletable: false } : note) })
+		})
+		await page.route(new RegExp('/index.php/apps/notes/notes/' + id + '(\\?.*)?$'), async (route) => {
+			if (route.request().method() !== 'GET') {
+				await route.continue()
+				return
+			}
+			const response = await route.fetch()
+			await route.fulfill({ response, json: { ...await response.json(), readonly: true, deletable: false } })
+		})
+		await setBoardEnabled(page, true)
+		await page.getByRole('textbox', { name: 'Search for notes' }).fill(title)
+		const card = page.locator('.board-card').filter({ has: page.getByRole('link', { name: title, exact: true }) })
+		await expect(card.getByRole('checkbox', { name: 'Read-only task' })).toBeDisabled()
+		await expect(card.getByRole('button', { name: 'Delete note ' + title, exact: true })).toHaveCount(0)
+		await card.getByRole('link', { name: title, exact: true }).click()
+		const dialog = page.locator('.board-note-dialog')
+		await expect(dialog.locator('.note-preview')).toBeVisible()
+		await expect(dialog.locator('.note-preview input[type="checkbox"]')).toBeDisabled()
+		await expect(dialog.locator('.board-note-title input')).toBeDisabled()
+		await dialog.locator('.action-buttons .action-item__menutoggle').first().click()
+		await expect(page.getByRole('menuitem', { name: 'Edit', exact: true })).toHaveCount(0)
+		await expect(page.getByRole('menuitem', { name: 'Delete note', exact: true })).toHaveCount(0)
+		await page.keyboard.press('Escape')
+		await page.keyboard.press('Control+/')
+		await expect(dialog.locator('.CodeMirror')).toHaveCount(0)
+		await expect(dialog.locator('.note-preview')).toBeVisible()
+	} finally {
+		await request.delete(path + '/' + id, { headers })
+		await setBoardEnabled(page, false)
+	}
+})

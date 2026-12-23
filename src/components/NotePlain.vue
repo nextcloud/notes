@@ -7,7 +7,10 @@
 	<component :is="boardNote ? 'div' : 'NcAppContent'"
 		:class="{ loading: loading || isManualSave, 'icon-error': !loading && (!note || note.error), 'board-note-content': boardNote }"
 	>
-		<div v-if="boardNote && draftBlocked" class="board-note-status" role="alert">
+		<p v-if="boardNote && deletingNote && (!note || note.deleting)" class="board-note-status" role="status">
+			{{ t('notes', 'Deleting note…') }}
+		</p>
+		<div v-else-if="boardNote && draftBlocked" class="board-note-status" role="alert">
 			<p>{{ t('notes', 'This note cannot be saved right now. Copy your unsaved changes or discard them before closing.') }}</p>
 			<NcTextField v-if="titleDraft !== null"
 				:modelValue="titleDraft"
@@ -36,7 +39,7 @@
 			:class="{ fullscreen: fullscreen, 'note-container--colored': boardTint, 'note-container--focused': boardNote }"
 			:style="boardTint ? { '--note-tint': boardTint } : {}"
 		>
-			<NcModal v-if="note.conflict && showConflict" size="full" @close="showConflict = false">
+			<NcModal v-if="note.conflict && showConflict && !note.readonly" size="full" @close="showConflict = false">
 				<div class="conflict-modal">
 					<div class="conflict-header">
 						<SyncAlertIcon :size="30" fillColor="var(--color-error)" />
@@ -63,12 +66,13 @@
 			</NcModal>
 			<div class="note-controls">
 				<div v-if="boardNote" class="note-board-toolbar">
-					<BoardColorPicker :value="noteColor"
+					<BoardColorPicker v-if="!note.readonly"
+						:value="noteColor"
 						:label="t('notes', 'Color')"
-						:disabled="note.readonly || note.unsaved || !!note.conflict || colorSaving || fileSaving"
+						:disabled="note.unsaved || !!note.conflict || colorSaving || fileSaving"
 						@change="changeColor"
 					/>
-					<BoardCategoryPicker
+					<BoardCategoryPicker v-if="!note.readonly"
 						:value="note.category"
 						:label="t('notes', 'Change category')"
 						:disabled="!canChangeFile"
@@ -86,6 +90,17 @@
 						</template>
 					</NcButton>
 					<NcButton variant="tertiary"
+						:disabled="fileSaving"
+						:aria-label="t('notes', 'Share')"
+						:title="t('notes', 'Share')"
+						@click="onOpenSidebar('sharing')"
+					>
+						<template #icon>
+							<ShareVariantOutlineIcon :size="20" />
+						</template>
+					</NcButton>
+					<NcButton v-if="!note.readonly"
+						variant="tertiary"
 						:disabled="(!draft && titleDraft === null) || fileSaving"
 						:aria-label="t('notes', 'Undo unsaved changes')"
 						@click="undoDrafts"
@@ -97,7 +112,7 @@
 				</div>
 				<span class="action-buttons">
 					<NcActions v-model:open="actionsOpen" container=".action-buttons" menuAlign="right">
-						<NcActionButton
+						<NcActionButton v-if="!note.readonly"
 							:title="t('notes', 'CTRL + /')"
 							@click="onTogglePreview"
 						>
@@ -118,11 +133,21 @@
 							</template>
 							{{ fullscreen || expanded ? t('notes', 'Exit full screen') : t('notes', 'Full screen') }}
 						</NcActionButton>
-						<NcActionButton :disabled="fileSaving" @click="onOpenSidebar">
+						<NcActionButton :disabled="fileSaving" @click="onOpenSidebar('sharing')">
 							<template #icon>
 								<DockRightIcon :size="20" />
 							</template>
-							{{ boardNote ? t('notes', 'Open sidebar in list view') : t('notes', 'Open sidebar') }}
+							{{ t('notes', 'Open sidebar') }}
+						</NcActionButton>
+						<NcActionButton v-if="boardNote && note.deletable && !note.readonly"
+							:disabled="!canDelete"
+							:closeAfterClick="true"
+							@click="onDeleteNote"
+						>
+							<template #icon>
+								<DeleteOutlineIcon :size="20" />
+							</template>
+							{{ t('notes', 'Delete note') }}
 						</NcActionButton>
 					</NcActions>
 					<NcActions v-if="note.readonly">
@@ -133,7 +158,7 @@
 							{{ t('notes', 'Note is read-only. You cannot change it.') }}
 						</NcActionButton>
 					</NcActions>
-					<NcActions v-if="note.saveError" class="action-error">
+					<NcActions v-if="note.saveError && !note.readonly" class="action-error">
 						<NcActionButton @click="onManualSave">
 							<template #icon>
 								<SyncAlertIcon :size="20" fillColor="var(--color-text)" />
@@ -141,7 +166,7 @@
 							{{ t('notes', 'Save failed. Click to retry.') }}
 						</NcActionButton>
 					</NcActions>
-					<NcActions v-if="note.conflict" class="action-error">
+					<NcActions v-if="note.conflict && !note.readonly" class="action-error">
 						<NcActionButton @click="showConflict = true">
 							<template #icon>
 								<SyncAlertIcon :size="20" fillColor="var(--color-text)" />
@@ -162,17 +187,19 @@
 					<NoteCreationDate :note="note" />
 				</p>
 			</div>
-			<div class="note-editor" @click="enterEditor">
+			<div class="note-editor" :inert="deletingNote || undefined" @click="enterEditor">
 				<div v-show="!visibleContent" class="placeholder">
-					{{ preview ? t('notes', 'Empty note') : t('notes', 'Write …') }}
+					{{ preview || note.readonly ? t('notes', 'Empty note') : t('notes', 'Write …') }}
 				</div>
-				<ThePreview v-if="preview"
+				<ThePreview v-if="preview || note.readonly"
+					:key="note.readonly"
 					:value="visibleContent"
 					:noteid="noteId"
 					:readonly="note.readonly"
 					@input="onEdit"
 				/>
 				<TheEditor v-else
+					ref="bodyEditor"
 					:value="visibleContent"
 					:noteid="noteId"
 					:notecategory="note.category"
@@ -195,11 +222,13 @@ import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcModal from '@nextcloud/vue/components/NcModal'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
+import DeleteOutlineIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import DockRightIcon from 'vue-material-design-icons/DockRight.vue'
 import EyeOutlineIcon from 'vue-material-design-icons/EyeOutline.vue'
 import FullscreenIcon from 'vue-material-design-icons/Fullscreen.vue'
 import PencilOffOutlineIcon from 'vue-material-design-icons/PencilOffOutline.vue'
 import PencilOutlineIcon from 'vue-material-design-icons/PencilOutline.vue'
+import ShareVariantOutlineIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
 import StarIcon from 'vue-material-design-icons/Star.vue'
 import StarOutlineIcon from 'vue-material-design-icons/StarOutline.vue'
 import SyncAlertIcon from 'vue-material-design-icons/SyncAlert.vue'
@@ -210,12 +239,12 @@ import ConflictSolution from './ConflictSolution.vue'
 import TheEditor from './EditorEasyMDE.vue'
 import ThePreview from './EditorMarkdownIt.vue'
 import NoteCreationDate from './NoteCreationDate.vue'
-import { canMoveBoardNote } from '../BoardCategories.js'
+import { canDeleteBoardNote, canMoveBoardNote } from '../BoardCategories.js'
 import { colorFor, editDocument, prepareDraftSave, visibleBody } from '../BoardMetadata.js'
 import { SYNCED_BOARD_COLORS } from '../BoardPreferences.js'
 import { config } from '../config.js'
 import logger from '../Logger.js'
-import { conflictSolutionKeepBoth, conflictSolutionLocal, conflictSolutionRemote, fetchNote, moveBoardCategories, queueCommand, refreshNote, saveNoteManually, setBoardColor, setTitle, toggleBoardFavorite } from '../NotesService.js'
+import { confirmAndDeleteBoardNote, conflictSolutionKeepBoth, conflictSolutionLocal, conflictSolutionRemote, fetchNote, moveBoardCategories, queueCommand, refreshNote, saveNoteManually, setBoardColor, setTitle, toggleBoardFavorite } from '../NotesService.js'
 import store from '../store.js'
 import { routeIsNewNote } from '../Util.js'
 
@@ -231,7 +260,9 @@ export default {
 		StarIcon,
 		StarOutlineIcon,
 		UndoIcon,
+		DeleteOutlineIcon,
 		DockRightIcon,
+		ShareVariantOutlineIcon,
 		PencilOutlineIcon,
 		EyeOutlineIcon,
 		FullscreenIcon,
@@ -254,9 +285,10 @@ export default {
 
 		inDialog: { type: Boolean, default: false },
 		expanded: { type: Boolean, default: false },
+		inactive: { type: Boolean, default: false },
 	},
 
-	emits: ['toggleFullscreen', 'categorySaving', 'titleSaving'],
+	emits: ['toggleFullscreen', 'categorySaving', 'titleSaving', 'deletionPending', 'noteDeleted'],
 
 	setup() {
 		return {
@@ -282,6 +314,7 @@ export default {
 			categorySaving: false,
 			disposed: false,
 			copyingConflict: false,
+			deletingNote: false,
 		}
 	},
 
@@ -299,11 +332,15 @@ export default {
 		},
 
 		fileSaving() {
-			return this.categorySaving || this.titleSaving
+			return this.categorySaving || this.titleSaving || this.deletingNote
 		},
 
 		canChangeFile() {
 			return canMoveBoardNote(this.note) && !this.fileSaving && !this.colorSaving && !this.favoritePending
+		},
+
+		canDelete() {
+			return canDeleteBoardNote(this.note) && !this.fileSaving && !this.colorSaving && !this.favoritePending
 		},
 
 		draftBlocked() {
@@ -347,6 +384,12 @@ export default {
 	watch: {
 		noteId() {
 			this.fetchData()
+		},
+
+		inactive(inactive) {
+			if (!inactive) {
+				this.$nextTick(() => this.$refs.bodyEditor?.refresh())
+			}
 		},
 
 		title: 'onUpdateTitle',
@@ -430,21 +473,41 @@ export default {
 		},
 
 		onTogglePreview() {
+			if (!this.note || this.note.readonly || this.fileSaving) {
+				return
+			}
 			this.preview = !this.preview
 			this.actionsOpen = false
 		},
 
-		async onOpenSidebar() {
-			this.actionsOpen = false
-			const noteId = this.noteId
-			if (this.boardNote) {
-				// Nextcloud's Files sidebar lives outside the dialog's focus trap.
-				await this.$router.push({ name: 'note', params: { noteId } })
-				if (this.$router.currentRoute.value.name !== 'note') {
-					return
-				}
+		onOpenSidebar(tab = 'sharing') {
+			if (this.fileSaving) {
+				return
 			}
-			emit('notes:sidebar:open', { noteId })
+			this.actionsOpen = false
+			emit('notes:sidebar:open', { noteId: this.noteId, tab })
+		},
+
+		async onDeleteNote() {
+			if (!this.boardNote || !this.canDelete) {
+				return
+			}
+			this.actionsOpen = false
+			this.deletingNote = true
+			this.$emit('deletionPending', true)
+			let deleted
+			try {
+				deleted = await confirmAndDeleteBoardNote(this.note.id)
+				if (deleted) {
+					this.undoDrafts()
+				}
+			} finally {
+				this.deletingNote = false
+				this.$emit('deletionPending', false)
+			}
+			if (deleted) {
+				this.$emit('noteDeleted', deleted)
+			}
 		},
 
 		onDetectFullscreen() {
@@ -581,7 +644,9 @@ export default {
 		},
 
 		onTitleEdit(title) {
-			this.titleDraft = title === this.title ? null : title
+			if (this.canChangeFile) {
+				this.titleDraft = title === this.title ? null : title
+			}
 		},
 
 		undoDrafts() {
@@ -632,7 +697,7 @@ export default {
 		},
 
 		enterEditor(event) {
-			if (this.boardNote && this.preview && !this.note.readonly && !event.target.closest('a, button, input, label, .task-list-item')) {
+			if (this.boardNote && this.preview && !this.fileSaving && !this.note.readonly && !event.target.closest('a, button, input, label, .task-list-item')) {
 				this.preview = false
 			}
 		},
@@ -663,7 +728,7 @@ export default {
 		},
 
 		onEdit(newContent) {
-			if (this.note.readonly || this.visibleContent === newContent) {
+			if (!this.note || this.note.readonly || this.deletingNote || this.visibleContent === newContent) {
 				return
 			}
 			if (this.boardNote) {
@@ -717,6 +782,9 @@ export default {
 		},
 
 		onKeyPress(event) {
+			if (this.inactive || !this.note || this.note.readonly || this.fileSaving) {
+				return
+			}
 			if (event.ctrlKey || event.metaKey) {
 				switch (event.key.toLowerCase()) {
 					case 's':
@@ -732,7 +800,7 @@ export default {
 		},
 
 		async onManualSave() {
-			if (this.fileSaving) {
+			if (this.fileSaving || !this.note || this.note.readonly) {
 				return
 			}
 			if (this.boardNote && !await this.prepareToClose()) {

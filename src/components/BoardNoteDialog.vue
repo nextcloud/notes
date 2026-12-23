@@ -12,26 +12,34 @@
 		disableSwipe
 		@update:show="onShowChange"
 	>
-		<NotePlain :key="noteId"
+		<NotePlain v-show="!sidebarOpen"
+			:key="noteId"
 			ref="noteEditor"
 			:noteId="noteId"
 			inDialog
 			:expanded="expanded"
+			:inactive="sidebarOpen"
 			@toggleFullscreen="expanded = !expanded"
 			@categorySaving="categorySaving = $event"
 			@titleSaving="titleSaving = $event"
+			@deletionPending="deletionPending = $event"
+			@noteDeleted="onNoteDeleted"
 		/>
+		<div v-show="sidebarOpen" class="board-note-sidebar">
+			<NoteSidebar ref="sidebar" @update:open="sidebarOpen = $event" />
+		</div>
 	</NcModal>
 </template>
 
 <script>
 import NcModal from '@nextcloud/vue/components/NcModal'
 import NotePlain from './NotePlain.vue'
+import NoteSidebar from './NoteSidebar.vue'
 import store from '../store.js'
 
 export default {
 	name: 'BoardNoteDialog',
-	components: { NcModal, NotePlain },
+	components: { NcModal, NotePlain, NoteSidebar },
 	beforeRouteLeave() {
 		return this.prepareToLeave()
 	},
@@ -44,13 +52,15 @@ export default {
 		noteId: { type: String, required: true },
 	},
 
+	emits: ['noteDeleted'],
+
 	data() {
-		return { expanded: false, categorySaving: false, titleSaving: false }
+		return { expanded: false, categorySaving: false, titleSaving: false, deletionPending: false, sidebarOpen: false }
 	},
 
 	computed: {
 		fileSaving() {
-			return this.categorySaving || this.titleSaving
+			return this.categorySaving || this.titleSaving || this.deletionPending
 		},
 
 		title() {
@@ -66,8 +76,17 @@ export default {
 			return this.$refs.noteEditor?.prepareToClose() ?? true
 		},
 
+		async onNoteDeleted(note) {
+			this.$emit('noteDeleted', note)
+			await this.$router.replace({ name: 'board' })
+		},
+
 		onShowChange(show) {
 			if (show || this.fileSaving) {
+				return
+			}
+			if (this.sidebarOpen) {
+				this.$refs.sidebar?.onToggle(false)
 				return
 			}
 			// A normal open creates a history entry; a direct link has no board
@@ -90,5 +109,20 @@ export default {
 
 .board-note-dialog :deep(.modal-container__close) {
 	z-index: 4;
+}
+
+.board-note-sidebar {
+	padding: 44px 16px 16px;
+}
+
+.board-note-sidebar :deep(.app-sidebar) {
+	position: relative;
+	inset: auto;
+	width: 100%;
+	min-width: 0;
+	max-width: none;
+	height: auto;
+	min-height: min(440px, 60vh);
+	border: 0;
 }
 </style>

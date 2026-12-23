@@ -33,6 +33,12 @@ return ['routes' => [
 		'requirements' => ['id' => '\d+'],
 	],
 	[
+		'name' => 'page#openNote',
+		'url' => '/open/{id}',
+		'verb' => 'GET',
+		'requirements' => ['id' => '\d+'],
+	],
+	[
 		'name' => 'page#createGet', // deprecated, use createPost instead
 		'url' => '/new',
 		'verb' => 'GET',

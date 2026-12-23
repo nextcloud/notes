@@ -10,8 +10,8 @@
 				<NcTextField v-model="search" :disabled="changingNotes" :label="t('notes', 'Search for notes')" />
 				<NcButton variant="primary"
 					:aria-expanded="composerOpen"
-					:disabled="creating || selecting || changingNotes"
-					@click="composerOpen = !composerOpen"
+					:disabled="composerOpen || creating || selecting || changingNotes"
+					@click="composerOpen = true"
 				>
 					<template #icon>
 						<PlusIcon :size="20" />
@@ -50,7 +50,7 @@
 				</NcButton>
 			</div>
 			<p v-if="changingNotes" role="status">
-				{{ noteOperation === 'color' ? t('notes', 'Changing note colors…') : t('notes', 'Moving notes…') }}
+				{{ noteOperationLabel }}
 			</p>
 			<p v-if="noteOperationError" role="alert">
 				{{ noteOperationError }}
@@ -65,12 +65,27 @@
 				{{ t('notes', 'Drag notes by their handle or empty space. Reset a fixed position to sort by date again.') }}
 			</p>
 			<form v-if="composerOpen" class="notes-board__composer" @submit.prevent="create">
-				<NcTextField v-model="draftTitle" :label="t('notes', 'Title')" />
+				<NcTextField v-model="draftTitle" :disabled="creating" :label="t('notes', 'Title')" />
 				<label for="board-draft">{{ t('notes', 'Note content') }}</label>
-				<textarea id="board-draft" v-model="draftContent" rows="4" />
+				<textarea id="board-draft"
+					v-model="draftContent"
+					:disabled="creating"
+					rows="4"
+				/>
 				<div class="notes-board__composer-actions">
-					<NcButton variant="secondary" type="button" @click="draftContent += (draftContent ? '\n' : '') + '- [ ] '">
+					<NcButton variant="secondary"
+						type="button"
+						:disabled="creating"
+						@click="draftContent += (draftContent ? '\n' : '') + '- [ ] '"
+					>
 						{{ t('notes', 'Add checklist item') }}
+					</NcButton>
+					<NcButton variant="tertiary"
+						type="button"
+						:disabled="creating"
+						@click="cancelCreate"
+					>
+						{{ t('notes', 'Cancel') }}
 					</NcButton>
 					<NcButton variant="primary" type="submit" :disabled="creating || (!draftTitle.trim() && !draftContent.trim())">
 						{{ t('notes', 'Save') }}
@@ -106,6 +121,7 @@
 							@select="toggleSelection(note)"
 							@category="moveCategories([note.id], $event)"
 							@color="setColor(note.id, $event)"
+							@delete="removeNote(note.id)"
 						/>
 						<div class="notes-board__move">
 							<NcButton v-if="isManuallyPlaced(note)"
@@ -138,7 +154,7 @@
 				{{ t('notes', 'No notes found') }}
 			</p>
 		</section>
-		<RouterView />
+		<RouterView @noteDeleted="$emit('noteDeleted', $event)" />
 	</NcAppContent>
 </template>
 
@@ -152,11 +168,11 @@ import PlusIcon from 'vue-material-design-icons/Plus.vue'
 import BoardCategoryPicker from './BoardCategoryPicker.vue'
 import BoardColorPicker from './BoardColorPicker.vue'
 import NoteBoardCard from './NoteBoardCard.vue'
-import { canMoveBoardNote } from '../BoardCategories.js'
+import { canDeleteBoardNote, canMoveBoardNote } from '../BoardCategories.js'
 import { loadNextBatch, masonryDropTarget, masonryLayout } from '../BoardMasonry.js'
 import { colorFor, placement } from '../BoardMetadata.js'
 import { groupBoardNotes, planMetadataMove, planMetadataReset, previewMetadataMove, setBoardDragData, validBoardColor } from '../BoardPreferences.js'
-import { createNote, fetchNotes, loadBoardDocuments, moveBoardCategories, saveBoardMetadata, setBoardColor, setBoardColors } from '../NotesService.js'
+import { confirmAndDeleteBoardNote, createNote, fetchNotes, loadBoardDocuments, moveBoardCategories, saveBoardMetadata, setBoardColor, setBoardColors } from '../NotesService.js'
 import store from '../store.js'
 
 const BATCH_SIZE = 24
@@ -176,6 +192,8 @@ export default {
 		}
 		return true
 	},
+
+	emits: ['noteDeleted'],
 
 	data() {
 		return {
@@ -211,6 +229,14 @@ export default {
 
 		changingNotes() {
 			return this.noteOperation !== null
+		},
+
+		noteOperationLabel() {
+			switch (this.noteOperation) {
+				case 'color': return t('notes', 'Changing note colors…')
+				case 'delete': return t('notes', 'Deleting note…')
+				default: return t('notes', 'Moving notes…')
+			}
 		},
 
 		selectionColor() {
@@ -496,6 +522,35 @@ export default {
 			}
 		},
 
+		async removeNote(id) {
+			if (!this.boardReady || this.savingMetadata || this.changingNotes || this.selecting || this.dialogOpen
+				|| this.dragging || !canDeleteBoardNote(store.notes.getNote(id))) {
+				return
+			}
+			this.noteOperation = 'delete'
+			this.noteOperationError = ''
+			try {
+				const deleted = await confirmAndDeleteBoardNote(id)
+				if (deleted) {
+					this.$emit('noteDeleted', deleted)
+				}
+			} finally {
+				this.noteOperation = null
+			}
+		},
+
+		cancelCreate() {
+			if (!this.creating) {
+				this.resetComposer()
+			}
+		},
+
+		resetComposer() {
+			this.draftTitle = ''
+			this.draftContent = ''
+			this.composerOpen = false
+		},
+
 		async create() {
 			if (this.creating || (!this.draftTitle.trim() && !this.draftContent.trim())) {
 				return
@@ -503,9 +558,7 @@ export default {
 			this.creating = true
 			try {
 				await createNote(this.category, this.draftTitle.trim(), this.draftContent)
-				this.draftTitle = ''
-				this.draftContent = ''
-				this.composerOpen = false
+				this.resetComposer()
 				this.search = ''
 			} catch {
 				// The service reports the error.

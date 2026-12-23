@@ -19,6 +19,7 @@ describe('notes store updateNote', () => {
 			category: '',
 			internalPath: '/Notes/A note.md',
 			readonly: false,
+			deletable: true,
 		})
 	})
 
@@ -43,11 +44,16 @@ describe('notes store updateNote', () => {
 		expect(store.getNote(1).readonly).toBe(true)
 	})
 
-	it('keeps the path and the read-only marker when an update carries neither', () => {
+	it('keeps the path and permissions when an update carries neither', () => {
 		store.updateNote({ id: 1, title: 'Renamed' })
 
 		expect(store.getNote(1).internalPath).toBe('/Notes/A note.md')
 		expect(store.getNote(1).readonly).toBe(false)
+		expect(store.getNote(1).deletable).toBe(true)
 		expect(store.getNote(1).title).toBe('Renamed')
+	})
+	it('takes the deletion permission from a new server response', () => {
+		store.updateNote({ id: 1, deletable: false })
+		expect(store.getNote(1).deletable).toBe(false)
 	})
 })

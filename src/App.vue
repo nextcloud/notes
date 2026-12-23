@@ -83,7 +83,7 @@
 				</template>
 			</NcButton>
 		</div>
-		<NoteSidebar />
+		<NoteSidebar v-if="!boardNoteOpen" />
 	</NcContent>
 </template>
 
@@ -449,7 +449,9 @@ export default {
 				}
 			}
 			this.undoTimer = setTimeout(this.onRemoveUndoNotification, TOAST_UNDO_TIMEOUT)
-			this.routeFirst()
+			if (this.$route.name !== 'board' && !this.boardNoteOpen) {
+				this.routeFirst()
+			}
 		},
 
 		clearUndoTimer() {

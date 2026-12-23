@@ -37,6 +37,7 @@ class PageController extends Controller {
 		string $AppName,
 		IRequest $request,
 		private NotesService $notesService,
+		private SettingsService $settingsService,
 		private IConfig $config,
 		private IUserSession $userSession,
 		private IURLGenerator $urlGenerator,
@@ -74,7 +75,7 @@ class PageController extends Controller {
 
 		$this->initialState->provideInitialState(
 			'config',
-			(array)\OCP\Server::get(SettingsService::class)->getPublic($this->userSession->getUser()->getUID())
+			(array)$this->settingsService->getPublic($this->userSession->getUser()->getUID())
 		);
 
 		$this->initialState->provideInitialState(
@@ -86,6 +87,18 @@ class PageController extends Controller {
 		$csp->addAllowedImageDomain('*');
 		$response->setContentSecurityPolicy($csp);
 
+		return $response;
+	}
+
+	#[NoAdminRequired]
+	#[NoCSRFRequired]
+	public function openNote(int $id) : RedirectResponse {
+		$userId = $this->userSession->getUser()->getUID();
+		$route = $this->settingsService->getValueBool($userId, 'boardViewEnabled')
+			? 'notes.page.indexboardnote'
+			: 'notes.page.indexnote';
+		$response = new RedirectResponse($this->urlGenerator->linkToRoute($route, ['id' => $id]));
+		$response->addHeader('Cache-Control', 'no-store');
 		return $response;
 	}
 

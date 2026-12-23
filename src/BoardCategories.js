@@ -9,6 +9,10 @@ export function canMoveBoardNote(note) {
 	return !!note && !note.readonly && !note.error && !hasPendingNoteChanges(note)
 }
 
+export function canDeleteBoardNote(note) {
+	return canMoveBoardNote(note) && note.deletable === true
+}
+
 /**
  * Reject paths the native Notes endpoint would silently normalize.
  *

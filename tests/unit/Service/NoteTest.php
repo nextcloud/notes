@@ -150,4 +150,22 @@ class NoteTest extends NotesTestCase {
 		}
 	}
 
+	public static function deletionPermissions(): array {
+		return [
+			'writable and deletable' => [true, true, true],
+			'writable without delete' => [true, false, false],
+			'read-only with delete' => [false, true, false],
+			'read-only without delete' => [false, false, false],
+		];
+	}
+
+	#[DataProvider('deletionPermissions')]
+	public function testDeletionPermission(bool $writable, bool $deletable, bool $expected): void {
+		$file = $this->createMock(File::class);
+		$file->method('isUpdateable')->willReturn($writable);
+		$file->method('isDeletable')->willReturn($deletable);
+		$note = new Note($file, $this->createMock(Folder::class), $this->noteUtil);
+		self::assertSame($expected, $note->getDeletable());
+	}
+
 }

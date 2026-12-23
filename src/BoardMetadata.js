@@ -238,7 +238,7 @@ export function needsDocumentDownload(summary, note) {
 	}
 	return !note?.reference || typeof note.content !== 'string' || note.error
 		|| !summary.etag || summary.etag !== note.etag
-		|| ['title', 'category', 'favorite', 'modified', 'readonly'].some((key) => summary[key] !== undefined && summary[key] !== note[key])
+		|| ['title', 'category', 'favorite', 'modified', 'readonly', 'deletable'].some((key) => summary[key] !== undefined && summary[key] !== note[key])
 }
 
 // A color change has its own revision clock; no order timestamp is modified.

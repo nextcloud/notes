@@ -8,12 +8,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const mocks = vi.hoisted(() => ({
 	get: vi.fn(),
 	put: vi.fn(),
+	delete: vi.fn(),
+	showConfirmation: vi.fn(),
 	showError: vi.fn(),
 	notes: [],
 	pending: {},
 }))
-vi.mock('@nextcloud/axios', () => ({ default: { get: mocks.get, put: mocks.put } }))
-vi.mock('@nextcloud/dialogs', () => ({ showError: mocks.showError }))
+vi.mock('@nextcloud/axios', () => ({ default: { get: mocks.get, put: mocks.put, delete: mocks.delete } }))
+vi.mock('@nextcloud/dialogs', () => ({ showError: mocks.showError, showConfirmation: mocks.showConfirmation }))
 vi.mock('@nextcloud/router', () => ({ generateUrl: (path) => path }))
 vi.mock('../Logger.js', () => ({ default: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }))
 vi.mock('../store.js', () => ({
@@ -32,11 +34,11 @@ vi.mock('../store.js', () => ({
 }))
 
 import { applyMetadata, createDocument, readDocument } from '../BoardMetadata.js'
-import { fetchNote, loadBoardDocuments, moveBoardCategories, setBoardColor, setBoardColors, toggleBoardFavorite } from '../NotesService.js'
+import { confirmAndDeleteBoardNote, fetchNote, loadBoardDocuments, moveBoardCategories, setBoardColor, setBoardColors, toggleBoardFavorite } from '../NotesService.js'
 
 const now = Date.parse('2026-12-22T09:00:00.000Z')
 function makeNote(id, etag, body = 'Text') {
-	const note = { id, etag, title: 'Note ' + id, modified: now / 1000, category: '', favorite: false, readonly: false, content: createDocument(body, now) }
+	const note = { id, etag, title: 'Note ' + id, modified: now / 1000, category: '', favorite: false, readonly: false, deletable: true, content: createDocument(body, now) }
 	return { ...note, reference: { ...note } }
 }
 
@@ -46,6 +48,8 @@ beforeEach(() => {
 	vi.setSystemTime(now + 1000)
 	mocks.get.mockReset()
 	mocks.put.mockReset()
+	mocks.delete.mockReset()
+	mocks.showConfirmation.mockReset()
 	mocks.showError.mockReset()
 	mocks.notes = [makeNote(1, 'a')]
 	mocks.pending = {}
@@ -234,5 +238,59 @@ describe('board synchronization', () => {
 		])
 		expect(mocks.notes[0].etag).toBe('a')
 		expect(readDocument(mocks.notes[1].content).body).toBe('Changed')
+	})
+})
+
+describe('board deletion', () => {
+	it('does not even ask for confirmation without all file permissions', async () => {
+		for (const note of [
+			{ readonly: true, deletable: true },
+			{ readonly: false, deletable: false },
+			{ readonly: false, deletable: undefined },
+			{ readonly: false, deletable: true, unsaved: true },
+		]) {
+			mocks.notes = [{ ...makeNote(1, 'a'), ...note }]
+			expect(await confirmAndDeleteBoardNote(1)).toBeNull()
+		}
+		expect(mocks.showConfirmation).not.toHaveBeenCalled()
+		expect(mocks.get).not.toHaveBeenCalled()
+		expect(mocks.delete).not.toHaveBeenCalled()
+	})
+
+	it('does not send requests if the confirmation is declined', async () => {
+		mocks.showConfirmation.mockResolvedValue(false)
+		expect(await confirmAndDeleteBoardNote(1)).toBeNull()
+		expect(mocks.get).not.toHaveBeenCalled()
+		expect(mocks.delete).not.toHaveBeenCalled()
+		expect(mocks.notes).toHaveLength(1)
+	})
+
+	it('does not delete if permissions were revoked since the note was loaded', async () => {
+		mocks.showConfirmation.mockResolvedValue(true)
+		mocks.get.mockResolvedValue({ data: { ...mocks.notes[0], deletable: false } })
+		expect(await confirmAndDeleteBoardNote(1)).toBeNull()
+		expect(mocks.delete).not.toHaveBeenCalled()
+		expect(mocks.notes[0].deletable).toBe(false)
+	})
+
+	it('retains the note and does not return an undo snapshot after a failed DELETE', async () => {
+		mocks.showConfirmation.mockResolvedValue(true)
+		mocks.get.mockResolvedValue({ data: { ...mocks.notes[0] } })
+		mocks.delete.mockRejectedValue({ response: { status: 403, data: {} } })
+		expect(await confirmAndDeleteBoardNote(1)).toBeNull()
+		expect(mocks.notes).toHaveLength(1)
+		expect(mocks.notes[0].deleting).toBe(false)
+		expect(mocks.showError).toHaveBeenCalled()
+	})
+
+	it('returns the original complete Markdown for undo only after a successful deletion', async () => {
+		const serverNote = makeNote(1, 'b', 'Latest text')
+		mocks.showConfirmation.mockResolvedValue(true)
+		mocks.get.mockResolvedValue({ data: serverNote })
+		mocks.delete.mockResolvedValue({ data: [] })
+		expect(await confirmAndDeleteBoardNote(1)).toEqual(serverNote)
+		expect(mocks.get).toHaveBeenCalledWith('apps/notes/notes/1?trackView=0')
+		expect(mocks.delete).toHaveBeenCalledExactlyOnceWith('apps/notes/notes/1')
+		expect(mocks.notes).toHaveLength(0)
 	})
 })

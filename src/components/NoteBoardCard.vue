@@ -105,6 +105,18 @@
 				@change="$emit('category', $event)"
 			/>
 			<NoteCreationDate :note="note" />
+			<NcButton v-if="!selecting && note.deletable && !note.readonly"
+				variant="tertiary"
+				size="small"
+				:disabled="!canDelete || colorDisabled || interactionDisabled"
+				:aria-label="t('notes', 'Delete note {title}', { title: note.title })"
+				:title="t('notes', 'Delete note')"
+				@click="$emit('delete')"
+			>
+				<template #icon>
+					<DeleteOutlineIcon :size="20" />
+				</template>
+			</NcButton>
 		</footer>
 		<RouterLink v-if="!selecting && !interactionDisabled && (note.conflict || note.saveError)" :to="noteRoute" class="board-card__status">
 			{{ t('notes', 'Open note to resolve the save error') }}
@@ -115,12 +127,13 @@
 <script>
 import { generateUrl } from '@nextcloud/router'
 import NcButton from '@nextcloud/vue/components/NcButton'
+import DeleteOutlineIcon from 'vue-material-design-icons/DeleteOutline.vue'
 import StarIcon from 'vue-material-design-icons/Star.vue'
 import StarOutlineIcon from 'vue-material-design-icons/StarOutline.vue'
 import BoardCategoryPicker from './BoardCategoryPicker.vue'
 import BoardColorPicker from './BoardColorPicker.vue'
 import NoteCreationDate from './NoteCreationDate.vue'
-import { canMoveBoardNote } from '../BoardCategories.js'
+import { canDeleteBoardNote, canMoveBoardNote } from '../BoardCategories.js'
 import { editDocument, visibleBody } from '../BoardMetadata.js'
 import { canDragCardSurface, SYNCED_BOARD_COLORS } from '../BoardPreferences.js'
 import { boundedPreview, togglePreviewTask } from '../BoardPreview.js'
@@ -129,7 +142,7 @@ import store from '../store.js'
 
 export default {
 	name: 'NoteBoardCard',
-	components: { BoardCategoryPicker, BoardColorPicker, NcButton, NoteCreationDate, StarIcon, StarOutlineIcon },
+	components: { BoardCategoryPicker, BoardColorPicker, DeleteOutlineIcon, NcButton, NoteCreationDate, StarIcon, StarOutlineIcon },
 	props: {
 		note: { type: Object, required: true },
 		color: { type: String, default: '' },
@@ -140,7 +153,7 @@ export default {
 		dragEnabled: { type: Boolean, default: false },
 	},
 
-	emits: ['color', 'category', 'select', 'dragstart', 'dragend'],
+	emits: ['color', 'category', 'delete', 'select', 'dragstart', 'dragend'],
 	data() {
 		return { ready: false, failed: false, loading: false, observer: null, previewResizeObserver: null, previewElement: null, previewOverflow: false }
 	},
@@ -172,6 +185,10 @@ export default {
 
 		canEdit() {
 			return !this.selecting && !this.interactionDisabled && this.ready && !!this.note.etag && !!this.note.reference && !this.loading && canMoveBoardNote(this.note)
+		},
+
+		canDelete() {
+			return this.ready && !this.loading && canDeleteBoardNote(this.note) && !this.favoritePending
 		},
 
 		favoriteLabel() {

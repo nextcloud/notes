@@ -13,7 +13,7 @@ import { useAppStore } from './app.js'
  * behind: the path changes when the note moves category, and the read-only
  * marker when the file's permissions change.
  */
-const SERVER_FIELDS = ['internalPath', 'readonly', 'created']
+const SERVER_FIELDS = ['internalPath', 'readonly', 'deletable', 'created']
 
 export const useNotesStore = defineStore('notes', {
 	state: () => ({

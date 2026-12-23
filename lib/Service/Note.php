@@ -89,6 +89,10 @@ class Note {
 		return !$this->file->isUpdateable();
 	}
 
+	public function getDeletable() : bool {
+		return !$this->getReadOnly() && $this->file->isDeletable();
+	}
+
 	public function getData(array $exclude = []) : array {
 		$data = [];
 		if (!in_array('id', $exclude)) {
@@ -108,6 +112,9 @@ class Note {
 		}
 		if (!in_array('readonly', $exclude)) {
 			$data['readonly'] = $this->getReadOnly();
+		}
+		if (!in_array('deletable', $exclude)) {
+			$data['deletable'] = $this->getDeletable();
 		}
 		// File creation time is optional and may be unavailable on older storage backends.
 		if (!in_array('created', $exclude) && method_exists($this->file, 'getCreationTime')) {
@@ -134,6 +141,9 @@ class Note {
 				$data['error'] = true;
 				$data['errorType'] = get_class($e);
 				$data['readonly'] = true;
+				if (!in_array('deletable', $exclude)) {
+					$data['deletable'] = false;
+				}
 			}
 		}
 		return $data;
