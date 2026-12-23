@@ -57,4 +57,19 @@ class BoardSettingsPersistenceTest extends TestCase {
 		self::assertArrayNotHasKey('boardViewEnabled', json_decode($this->preferences['alice'], true));
 	}
 
+	public function testDarkModeIsPrivatePersistentAndIndependentOfBoardView(): void {
+		self::assertFalse($this->freshService()->getValueBool('alice', 'notesDarkMode'));
+		$this->freshService()->set('alice', ['notesDarkMode' => true, 'boardViewEnabled' => true]);
+		self::assertTrue($this->freshService()->getValueBool('alice', 'notesDarkMode'));
+		self::assertFalse($this->freshService()->getValueBool('bob', 'notesDarkMode'));
+		$this->freshService()->setPublic('alice', ['notesDarkMode' => false, 'loadRecentOnStartUp' => false]);
+		self::assertTrue($this->freshService()->getValueBool('alice', 'notesDarkMode'));
+		self::assertObjectNotHasProperty('notesDarkMode', $this->freshService()->getPublic('alice'));
+		$this->freshService()->set('alice', ['boardViewEnabled' => false]);
+		self::assertTrue($this->freshService()->getValueBool('alice', 'notesDarkMode'));
+		$this->freshService()->set('alice', ['notesDarkMode' => false]);
+		self::assertFalse($this->freshService()->getValueBool('alice', 'notesDarkMode'));
+		self::assertArrayNotHasKey('notesDarkMode', json_decode($this->preferences['alice'], true));
+	}
+
 }

@@ -42,6 +42,30 @@ test('board opt-in setting hides and restores the original view', async ({ page 
 	await setBoardEnabled(page, false)
 })
 
+test('Notes dark mode persists through reload and themes the board', async ({ page }) => {
+	await login(page)
+	await setBoardEnabled(page, true)
+	const root = page.locator('#content-vue')
+	try {
+		await page.getByText('Notes settings', { exact: true }).first().click()
+		await page.getByText('Experimental features', { exact: true }).first().click()
+		const setting = page.getByRole('checkbox', { name: 'Enable dark mode for Notes' })
+		await setting.setChecked(true)
+		await expect(root).toHaveClass(/notes-dark/)
+		await expect(root).toHaveCSS('color-scheme', 'dark')
+		await page.keyboard.press('Escape')
+		await page.reload()
+		await expect(root).toHaveClass(/notes-dark/)
+	} finally {
+		await page.getByText('Notes settings', { exact: true }).first().click()
+		await page.getByText('Experimental features', { exact: true }).first().click()
+		await page.getByRole('checkbox', { name: 'Enable dark mode for Notes' }).setChecked(false)
+		await expect(root).not.toHaveClass(/notes-dark/)
+		await page.keyboard.press('Escape')
+		await setBoardEnabled(page, false)
+	}
+})
+
 test('board preserves favorites, checkboxes and the note route', async ({ page, request }, testInfo) => {
 	const title = uniqueTitle('board', testInfo)
 	const headers = { Authorization: 'Basic ' + Buffer.from(`${process.env.NC_USER ?? 'admin'}:${process.env.NC_PASS ?? 'admin'}`).toString('base64') }

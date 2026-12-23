@@ -90,6 +90,13 @@
 				{{ t('notes', 'Experimental \'Keep\' View') }}
 			</NcCheckboxRadioSwitch>
 			<p>{{ t('notes', 'The board view is experimental. You can return to the original list view at any time. Your notes remain unchanged.') }}</p>
+			<NcCheckboxRadioSwitch
+				:modelValue="Boolean(settings.notesDarkMode)"
+				:disabled="saving"
+				@update:modelValue="onChangeDarkMode"
+			>
+				{{ t('notes', 'Enable dark mode for Notes') }}
+			</NcCheckboxRadioSwitch>
 		</NcAppSettingsSection>
 
 		<NcAppSettingsSection :name="t('notes', 'Mobile apps')">
@@ -221,6 +228,17 @@ export default {
 			this.saving = true
 			try {
 				await this.changeBoardView(enabled)
+			} finally {
+				this.saving = false
+			}
+		},
+
+		async onChangeDarkMode(enabled) {
+			this.saving = true
+			try {
+				await setSettings({ notesDarkMode: enabled })
+			} catch {
+				// setSettings already displays the error and retains the saved preference.
 			} finally {
 				this.saving = false
 			}

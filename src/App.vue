@@ -7,7 +7,7 @@
 	<EditorHint v-if="editorHint" @close="editorHint = false" />
 	<NcContent v-else
 		appName="notes"
-		:class="{ 'notes-zen': zenMode }"
+		:class="{ 'notes-zen': zenMode, 'notes-dark': notesDarkMode }"
 		:contentClass="{loading: loading.notes}"
 	>
 		<NcAppNavigation :inert="boardNoteOpen || undefined" :class="{loading: loading.notes, 'icon-error': error}">
@@ -165,6 +165,10 @@ export default {
 	},
 
 	computed: {
+		notesDarkMode() {
+			return store.app.settings?.notesDarkMode === true
+		},
+
 		boardEnabled() {
 			return store.app.settings?.boardViewEnabled === true
 		},
@@ -524,6 +528,48 @@ export default {
 
 <style lang="scss">
 /* Not scoped: the hidden elements belong to @nextcloud/vue and to the server layout. */
+
+/* Locally theme Notes and its teleported Vue dialogs/popovers. Do not change the
+   user's server-wide Nextcloud appearance or other applications. */
+#content:has(#content-vue.notes-dark),
+#content-vue.notes-dark,
+body:has(#content-vue.notes-dark) .modal-mask,
+body:has(#content-vue.notes-dark) .v-popper__popper {
+	color-scheme: dark;
+	color: var(--color-main-text);
+	--color-main-background: #1b2027;
+	--color-main-background-blur: #1b2027e8;
+	--color-main-background-translucent: #1b2027c9;
+	--color-main-text: #e6e9ef;
+	--color-background-hover: #292f38;
+	--color-background-dark: #303741;
+	--color-background-darker: #3a424e;
+	--color-border: #424a56;
+	--color-border-dark: #606b79;
+	--color-border-maxcontrast: #929eaf;
+	--color-text-maxcontrast: #b7c1ce;
+	--color-text-maxcontrast-default: #b7c1ce;
+	--color-text-maxcontrast-background-blur: #b7c1ce;
+	--color-text-light: #d3dae4;
+	--color-text-lighter: #b7c1ce;
+	--color-primary-element: #8bc4f3;
+	--color-primary-element-hover: #b1d8f8;
+	--color-primary-element-text: #142537;
+	--color-primary-element-light: #253d53;
+	--color-primary-element-light-hover: #344c63;
+	--color-primary-element-light-text: #d3eaff;
+	--color-box-shadow: #0009;
+	--color-element-dark: #dce5ef;
+	--color-error: #f47e87;
+	--color-error-hover: #ffa8ae;
+	--color-error-text: #35161b;
+	--color-success: #86d4a3;
+	--color-success-hover: #b0e8c3;
+	--color-success-text: #143520;
+	--color-warning: #f3cb73;
+	--color-warning-hover: #ffdf97;
+	--color-warning-text: #34280d;
+}
 
 /* Same approach as the viewer app: hide the header instead of removing it, so the
    layout below it never reflows. */
