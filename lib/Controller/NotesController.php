@@ -126,17 +126,19 @@ class NotesController extends Controller {
 	 *
 	 */
 	#[NoAdminRequired]
-	public function get(int $id) : JSONResponse {
-		return $this->helper->handleErrorResponse(function () use ($id) {
+	public function get(int $id, int $trackView = 1) : JSONResponse {
+		return $this->helper->handleErrorResponse(function () use ($id, $trackView) {
 			$note = $this->notesService->get($this->helper->getUID(), $id);
 
 			// save the last viewed note
-			$this->settings->setUserValue(
-				$this->helper->getUID(),
-				$this->appName,
-				'notesLastViewedNote',
-				strval($id)
-			);
+			if ($trackView !== 0) {
+				$this->settings->setUserValue(
+					$this->helper->getUID(),
+					$this->appName,
+					'notesLastViewedNote',
+					strval($id)
+				);
+			}
 
 			$noteData = $this->helper->getNoteData($note);
 			$response = new JSONResponse($noteData);
@@ -220,10 +222,10 @@ class NotesController extends Controller {
 	 *
 	 */
 	#[NoAdminRequired]
-	public function update(int $id, string $content) : JSONResponse {
-		return $this->helper->handleErrorResponse(function () use ($id, $content) {
+	public function update(int $id, string $content, bool $preserveModified = false) : JSONResponse {
+		return $this->helper->handleErrorResponse(function () use ($id, $content, $preserveModified) {
 			$note = $this->helper->getNoteWithETagCheck($id, $this->request);
-			$note->setContent($content);
+			$note->setContent($content, $preserveModified);
 			return $this->helper->getNoteData($note);
 		});
 	}

@@ -122,4 +122,32 @@ class NoteTest extends NotesTestCase {
 	public function testEmptyNoteHasAnEmptyExcerpt(): void {
 		self::assertSame('', $this->note(self::NOTES_PATH . '/a.txt', '')->getExcerpt());
 	}
+	public function testMetadataIsExcludedFromExcerptButNotContent(): void {
+		$content = "<!-- ncnotes:metadata v1\ncolor=sky\n-->\n\nShopping\nmilk and eggs";
+		$note = $this->note(self::NOTES_PATH . '/Shopping.md', $content);
+		self::assertSame($content, $note->getContent());
+		self::assertSame('milk and eggs', $note->getExcerpt());
+	}
+
+	public function testPreserveModifiedOnlyWhenMarkdownBodyIsUnchanged(): void {
+		$original = "<!-- ncnotes:metadata v1\ncolor=sky\n-->\n\nShopping";
+		$parent = $this->createMock(Folder::class);
+		$parent->method('getFreeSpace')->willReturn(100000);
+		foreach (['Shopping' => true, 'Changed' => false] as $body => $metadataOnly) {
+			$file = $this->createMock(File::class);
+			$file->method('getParent')->willReturn($parent);
+			$file->method('isUpdateable')->willReturn(true);
+			$file->method('getContent')->willReturn($original);
+			$file->method('getMTime')->willReturn(123456);
+			$updated = "<!-- ncnotes:metadata v1\ncolor=rose\n-->\n\n" . $body;
+			$file->expects(self::once())->method('putContent')->with($updated);
+			if ($metadataOnly) {
+				$file->expects(self::once())->method('touch')->with(123456);
+			} else {
+				$file->expects(self::never())->method('touch');
+			}
+			(new Note($file, $parent, $this->noteUtil))->setContent($updated, true);
+		}
+	}
+
 }
