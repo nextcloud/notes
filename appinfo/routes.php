@@ -20,6 +20,19 @@ return ['routes' => [
 		'postfix' => 'welcome',
 	],
 	[
+		'name' => 'page#index',
+		'url' => '/board',
+		'verb' => 'GET',
+		'postfix' => 'board',
+	],
+	[
+		'name' => 'page#index',
+		'url' => '/board/note/{id}',
+		'verb' => 'GET',
+		'postfix' => 'boardnote',
+		'requirements' => ['id' => '\d+'],
+	],
+	[
 		'name' => 'page#createGet', // deprecated, use createPost instead
 		'url' => '/new',
 		'verb' => 'GET',

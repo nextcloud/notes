@@ -81,6 +81,17 @@
 			</NcCheckboxRadioSwitch>
 		</NcAppSettingsSection>
 
+		<NcAppSettingsSection id="note-board-section" :name="t('notes', 'Experimental features')">
+			<NcCheckboxRadioSwitch
+				:modelValue="Boolean(settings.boardViewEnabled)"
+				:disabled="saving"
+				@update:modelValue="onChangeBoardView"
+			>
+				{{ t('notes', 'Experimental \'Keep\' View') }}
+			</NcCheckboxRadioSwitch>
+			<p>{{ t('notes', 'The board view is experimental. You can return to the original list view at any time. Your notes remain unchanged.') }}</p>
+		</NcAppSettingsSection>
+
 		<NcAppSettingsSection :name="t('notes', 'Mobile apps')">
 			<HelpMobile />
 		</NcAppSettingsSection>
@@ -144,6 +155,7 @@ export default {
 
 	props: {
 		open: Boolean,
+		changeBoardView: { type: Function, required: true },
 	},
 
 	emits: [
@@ -205,6 +217,15 @@ export default {
 	},
 
 	methods: {
+		async onChangeBoardView(enabled) {
+			this.saving = true
+			try {
+				await this.changeBoardView(enabled)
+			} finally {
+				this.saving = false
+			}
+		},
+
 		async onChangeNotePath(event) {
 			const filePicker = getFilePickerBuilder(t('notes', 'Pick a notes folder'))
 				.allowDirectories(true)

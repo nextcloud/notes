@@ -5,7 +5,9 @@
 
 import { generateUrl } from '@nextcloud/router'
 import { createRouter, createWebHistory } from 'vue-router'
+import BoardNoteDialog from './components/BoardNoteDialog.vue'
 import Loading from './components/Loading.vue'
+import NotesBoard from './components/NotesBoard.vue'
 import NotesView from './components/NotesView.vue'
 import Welcome from './components/Welcome.vue'
 
@@ -22,6 +24,19 @@ export default createRouter({
 			path: '/welcome',
 			name: 'welcome',
 			component: Welcome,
+		},
+		{
+			path: '/board',
+			name: 'board',
+			component: NotesBoard,
+			children: [
+				{
+					path: 'note/:noteId',
+					name: 'board-note',
+					component: BoardNoteDialog,
+					props: true,
+				},
+			],
 		},
 		{
 			path: '/note/:noteId',
