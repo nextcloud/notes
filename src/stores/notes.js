@@ -5,7 +5,7 @@
 
 import { defineStore } from 'pinia'
 import logger from '../Logger.js'
-import { copyNote } from '../Util.js'
+import { copyNote, hasPendingNoteChanges } from '../Util.js'
 import { useAppStore } from './app.js'
 
 /**
@@ -13,7 +13,7 @@ import { useAppStore } from './app.js'
  * behind: the path changes when the note moves category, and the read-only
  * marker when the file's permissions change.
  */
-const SERVER_FIELDS = ['internalPath', 'readonly']
+const SERVER_FIELDS = ['internalPath', 'readonly', 'created']
 
 export const useNotesStore = defineStore('notes', {
 	state: () => ({
@@ -21,6 +21,7 @@ export const useNotesStore = defineStore('notes', {
 		localCategories: [],
 		notes: [],
 		notesIds: {},
+		favoritePending: {},
 		selectedCategory: null,
 		selectedNote: null,
 		filterString: '',
@@ -297,7 +298,7 @@ export const useNotesStore = defineStore('notes', {
 			}
 			// remove deleted notes
 			this.notes.forEach((note) => {
-				if (!noteIds.includes(note.id)) {
+				if (!noteIds.includes(note.id) && !hasPendingNoteChanges(note) && !this.favoritePending[note.id]) {
 					this.removeNote(note.id)
 				}
 			})

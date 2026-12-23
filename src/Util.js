@@ -13,6 +13,10 @@ export const noteAttributes = [
 	'category',
 ]
 
+export function hasPendingNoteChanges(note) {
+	return Boolean(note?.unsaved || note?.conflict || note?.saveError || note?.deleting)
+}
+
 export function copyNote(from, to, exclude) {
 	if (exclude === undefined) {
 		exclude = []

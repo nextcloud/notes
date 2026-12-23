@@ -18,14 +18,14 @@
 					</div>
 					<div class="conflict-solutions">
 						<ConflictSolution
-							:content="note.conflict.content"
-							:reference="note.reference.content"
+							:content="bodyOf(note.conflict.content)"
+							:reference="bodyOf(note.reference.content)"
 							:button="t('notes', 'Use version from server')"
 							@chooseSolution="onUseRemoteVersion"
 						/>
 						<ConflictSolution
-							:content="note.content"
-							:reference="note.reference.content"
+							:content="bodyOf(note.content)"
+							:reference="bodyOf(note.reference.content)"
 							:button="t('notes', 'Use current version')"
 							@chooseSolution="onUseLocalVersion"
 						/>
@@ -33,17 +33,17 @@
 				</div>
 			</NcModal>
 			<div class="note-editor">
-				<div v-show="!note.content" class="placeholder">
+				<div v-show="!visibleContent" class="placeholder">
 					{{ preview ? t('notes', 'Empty note') : t('notes', 'Write …') }}
 				</div>
 				<ThePreview v-if="preview"
-					:value="note.content"
+					:value="visibleContent"
 					:noteid="noteId"
 					:readonly="note.readonly"
 					@input="onEdit"
 				/>
 				<TheEditor v-else
-					:value="note.content"
+					:value="visibleContent"
 					:noteid="noteId"
 					:notecategory="note.category"
 					:readonly="note.readonly"
@@ -127,6 +127,7 @@ import SyncAlertIcon from 'vue-material-design-icons/SyncAlert.vue'
 import ConflictSolution from './ConflictSolution.vue'
 import TheEditor from './EditorEasyMDE.vue'
 import ThePreview from './EditorMarkdownIt.vue'
+import { editDocument, visibleBody } from '../BoardMetadata.js'
 import { config } from '../config.js'
 import logger from '../Logger.js'
 import { conflictSolutionLocal, conflictSolutionRemote, fetchNote, queueCommand, refreshNote, saveNoteManually } from '../NotesService.js'
@@ -182,6 +183,10 @@ export default {
 	computed: {
 		note() {
 			return store.notes.getNote(parseInt(this.noteId))
+		},
+
+		visibleContent() {
+			return visibleBody(this.note?.content)
 		},
 
 		title() {
@@ -360,12 +365,14 @@ export default {
 			}
 		},
 
+		bodyOf: visibleBody,
+
 		onEdit(newContent) {
-			if (this.note.content !== newContent) {
+			if (!this.note.readonly && this.visibleContent !== newContent) {
 				this.stopRefreshTimer()
 				const note = {
 					...this.note,
-					content: newContent,
+					content: editDocument(this.note.content, newContent, this.note),
 					unsaved: true,
 				}
 				store.notes.updateNote(note)
