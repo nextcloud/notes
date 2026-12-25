@@ -83,6 +83,7 @@ test.describe('Basic checks', () => {
 		await editor.expectText(uniqueWord)
 
 		const noteLink = page.locator(`a[href$="/note/${noteId}"]`).first()
+		await expect(noteLink).toContainText(uniqueWord, { timeout: 15000 })
 
 		const searchField = page.getByRole('textbox', { name: 'Search for notes', exact: true })
 		await searchField.fill('this text matches no note at all')
