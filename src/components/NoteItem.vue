@@ -101,7 +101,7 @@
 
 			<NcActionSeparator />
 
-			<NcActionButton v-if="!note.readonly"
+			<NcActionButton v-if="!note.readonly && note.deletable !== false"
 				class="delete-note-action"
 				:closeAfterClick="true"
 				@click="onDeleteNote"
@@ -337,7 +337,7 @@ export default {
 		},
 
 		async onDeleteNote() {
-			if (this.loading.delete) {
+			if (this.loading.delete || this.note.readonly || this.note.deletable === false) {
 				return
 			}
 			let confirmed
@@ -362,18 +362,17 @@ export default {
 			this.loading.delete = true
 
 			try {
-				const note = await fetchNote(this.note.id)
-				if (note.errorType) {
-					throw new Error('Note has errors')
+				const note = await fetchNote(this.note.id, false)
+				if (!note || note.errorType || note.readonly || note.deletable === false) {
+					throw new Error('Note cannot be deleted')
 				}
-				await deleteNote(this.note.id, () => {
+				if (await deleteNote(this.note.id)) {
 					this.$emit('noteDeleted', note)
-					this.loading.delete = false
-					this.actionsOpen = false
-				})
+				}
 			} catch (e) {
 				logger.error('Error during preparing note for deletion', { error: e })
 				showError(this.t('notes', 'Error during preparing note for deletion.'))
+			} finally {
 				this.loading.delete = false
 				this.actionsOpen = false
 			}

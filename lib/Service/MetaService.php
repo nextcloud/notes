@@ -213,6 +213,7 @@ class MetaService {
 			$note->getCategory(),
 			$note->getFavorite(),
 			$note->getReadOnly(),
+			$note->getDeletable(),
 			$meta->getContentEtag(),
 		];
 		return md5(json_encode($data));

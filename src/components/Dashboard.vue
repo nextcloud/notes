@@ -79,7 +79,7 @@ export default {
 
 		getItemTargetUrl() {
 			return (note) => {
-				return generateUrl(`/apps/notes/note/${note.id}`)
+				return generateUrl(`/apps/notes/open/${note.id}`)
 			}
 		},
 	},

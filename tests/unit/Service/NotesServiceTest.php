@@ -10,6 +10,8 @@ declare(strict_types=1);
 namespace OCA\Notes\Tests\Unit\Service;
 
 use OCA\Notes\Service\MetaService;
+use OCA\Notes\Service\NoteNotWritableException;
+use OCA\Notes\Service\NoteUtil;
 use OCA\Notes\Service\NotesService;
 use OCA\Notes\Service\SettingsService;
 use OCA\Notes\Tests\Unit\NotesTestCase;
@@ -214,4 +216,27 @@ class NotesServiceTest extends NotesTestCase {
 	public function testGetTitleFromContent(string $content, string $expected): void {
 		self::assertSame($expected, $this->notesService->getTitleFromContent($content));
 	}
+	public function testRefusesDeletionWhenFileIsWritableButNotDeletable(): void {
+		$file = $this->file('Shared.md');
+		$file->method('isUpdateable')->willReturn(true);
+		$file->method('isDeletable')->willReturn(false);
+		$file->expects(self::never())->method('getParent');
+		$file->expects(self::never())->method('delete');
+
+		$folder = $this->createMock(Folder::class);
+		$folder->method('getFirstNodeById')->with($file->getId())->willReturn($file);
+		$noteUtil = $this->createMock(NoteUtil::class);
+		$noteUtil->method('getOrCreateNotesFolder')->willReturn($folder);
+		$noteUtil->expects(self::never())->method('deleteAttachmentFolder');
+		$service = new NotesService(
+			$this->createMock(MetaService::class),
+			$this->createMock(SettingsService::class),
+			$noteUtil,
+			$this->createMock(IFilenameValidator::class),
+		);
+
+		$this->expectException(NoteNotWritableException::class);
+		$service->delete('alice', $file->getId());
+	}
+
 }

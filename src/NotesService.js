@@ -4,15 +4,22 @@
  */
 
 import axios from '@nextcloud/axios'
-import { showError } from '@nextcloud/dialogs'
+import { showConfirmation, showError } from '@nextcloud/dialogs'
 import { generateUrl } from '@nextcloud/router'
+import { canDeleteBoardNote, canMoveBoardNote, validBoardCategory } from './BoardCategories.js'
+import { applyMetadata, colorChange, conflictCopyDocument, createDocument, instant, mergeConcurrentDocuments, mergeDocuments, needsDocumentDownload, readDocument, visibleBody } from './BoardMetadata.js'
+import { validBoardColor } from './BoardPreferences.js'
 import logger from './Logger.js'
 import store from './store.js'
-import { copyNote } from './Util.js'
+import { copyNote, hasPendingNoteChanges } from './Util.js'
 
 function url(url) {
 	url = `apps/notes${url}`
 	return generateUrl(url)
+}
+
+function noteUrl(id, trackView = true) {
+	return url('/notes/' + id + (trackView ? '' : '?trackView=0'))
 }
 
 function handleSyncError(message, err = null) {
@@ -113,13 +120,13 @@ export function fetchNotes() {
 		})
 }
 
-export function fetchNote(noteId) {
+export function fetchNote(noteId, trackView = true) {
 	return axios
-		.get(url('/notes/' + noteId))
+		.get(noteUrl(noteId, trackView))
 		.then((response) => {
 			const localNote = store.notes.getNote(parseInt(noteId))
 			// only overwrite if there are no unsaved changes
-			if (!localNote || !localNote.unsaved) {
+			if (!hasPendingNoteChanges(localNote)) {
 				_updateLocalNote(response.data)
 			}
 			return response.data
@@ -157,7 +164,7 @@ export function refreshNote(noteId, lastETag) {
 			const currentContent = store.notes.getNote(noteId).content
 			store.notes.setNoteAttribute({ noteId, attribute: 'internalPath', value: response.data.internalPath })
 			// only update if local content has not changed
-			if (oldContent === currentContent) {
+			if (oldContent === currentContent && !hasPendingNoteChanges(note)) {
 				_updateLocalNote(response.data)
 				return response.headers.etag
 			}
@@ -186,6 +193,7 @@ export function setTitle(noteId, title) {
 			store.notes.setNoteAttribute({ noteId, attribute: 'title', value: response.data.title })
 			// need to update the internal path as well since sharing sidebar uses it
 			store.notes.setNoteAttribute({ noteId, attribute: 'internalPath', value: response.data?.internalPath })
+			return stampNoteModification(noteId)
 		})
 		.catch((err) => {
 			logger.error('Renaming note has failed', { noteId, error: err })
@@ -198,7 +206,7 @@ export function createNote(category, title, content) {
 	return axios
 		.post(url('/notes'), {
 			category: category || '',
-			content: content || '',
+			content: createDocument(content || ''),
 			title: title || '',
 		})
 		.then((response) => {
@@ -213,11 +221,147 @@ export function createNote(category, title, content) {
 }
 
 function _updateLocalNote(note, reference) {
+	const cachedCreation = store.notes.getNote(note.id)?.created
+	if (note.created === undefined && cachedCreation !== undefined) {
+		note = { ...note, created: cachedCreation }
+	}
 	if (reference === undefined) {
 		reference = copyNote(note, {})
 	}
 	store.notes.updateNote(note)
 	store.notes.setNoteAttribute({ noteId: note.id, attribute: 'reference', value: reference })
+}
+
+// Use the latest server document; retry once if a concurrent writer changes the ETag.
+async function writeBoardDocument(id, transform) {
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const local = store.notes.getNote(id)
+		if (!canMoveBoardNote(local)) {
+			throw new Error('Note has unsaved changes')
+		}
+		const { data: remote } = await axios.get(noteUrl(id, false))
+		if (remote.readonly || remote.error || !remote.etag || typeof remote.content !== 'string') {
+			throw new Error('Note cannot be changed')
+		}
+		if (!canMoveBoardNote(store.notes.getNote(id))) {
+			throw new Error('Note has unsaved changes')
+		}
+		const content = transform({ ...remote, created: local.created ?? remote.created })
+		if (content === null) {
+			throw new Error('Unsupported metadata')
+		}
+		if (content === remote.content) {
+			if (store.notes.getNote(id) && !hasPendingNoteChanges(store.notes.getNote(id))) {
+				_updateLocalNote(remote)
+			}
+			return remote
+		}
+		try {
+			const { data } = await axios.put(url('/notes/' + id), { content, preserveModified: true }, { headers: { 'If-Match': '"' + remote.etag + '"' } })
+			if (data.content !== content) {
+				throw new Error('Server did not retain the metadata')
+			}
+			if (store.notes.getNote(id) && !hasPendingNoteChanges(store.notes.getNote(id))) {
+				_updateLocalNote(data)
+			}
+			return data
+		} catch (error) {
+			if (attempt === 0 && error.response?.status === 412) {
+				continue
+			}
+			throw error
+		}
+	}
+	throw new Error('Concurrent metadata update')
+}
+
+export async function setBoardColor(id, color) {
+	if (!validBoardColor(color)) {
+		throw new Error('Invalid board color')
+	}
+	return writeBoardDocument(id, (remote) => {
+		if (!readDocument(remote.content)) {
+			return null
+		}
+		const fields = colorChange(remote, color)
+		return fields ? applyMetadata(remote.content, remote, fields) : remote.content
+	})
+}
+
+/**
+ * Apply a color independently to each selected note using the current server ETag.
+ *
+ * @param {number[]} ids - Selected note IDs.
+ * @param {string} color - Board color, or an empty string for the default.
+ */
+export async function setBoardColors(ids, color) {
+	const updated = []
+	const failed = []
+	const validColor = validBoardColor(color)
+	for (const id of new Set(ids)) {
+		if (!validColor || !canMoveBoardNote(store.notes.getNote(id)) || store.notes.favoritePending[id]) {
+			failed.push(id)
+			continue
+		}
+		try {
+			await setBoardColor(id, color)
+			updated.push(id)
+		} catch {
+			failed.push(id)
+		}
+	}
+	return { updated, failed }
+}
+
+export function saveBoardMetadata(id, fields = {}) {
+	return writeBoardDocument(id, (remote) => {
+		const candidate = applyMetadata(remote.content, remote, fields)
+		if (candidate === null) {
+			return null
+		}
+		return mergeDocuments(candidate, remote.content, readDocument(remote.content, remote).body, remote)
+	})
+}
+
+async function stampNoteModification(noteId) {
+	const note = store.notes.getNote(noteId)
+	if (!note || note.unsaved || note.readonly) {
+		return
+	}
+	try {
+		await saveBoardMetadata(noteId, { 'modified-at': instant(Date.now()) })
+	} catch (error) {
+		logger.warn('Could not update note modification metadata', { noteId, error })
+	}
+}
+
+export async function loadBoardDocuments() {
+	// The native list is timestamp-pruned. A full, body-less index detects
+	// metadata-only changes even if the native modification date stayed the same.
+	const { data: index } = await axios.get(url('/api/v1/notes?exclude=content'))
+	if (!Array.isArray(index) || index.some((note) => !Number.isSafeInteger(note.id) || note.id <= 0 || note.error)
+		|| new Set(index.map((note) => note.id)).size !== index.length) { throw new Error('Invalid board index') }
+	const indexIds = new Set(index.map((note) => note.id))
+	for (const note of [...store.notes.notes]) {
+		if (!indexIds.has(note.id) && !hasPendingNoteChanges(note) && !store.notes.favoritePending[note.id]) {
+			store.notes.removeNote(note.id)
+		}
+	}
+	const ids = index.filter((summary) => needsDocumentDownload(summary, store.notes.getNote(summary.id))).map((note) => note.id)
+	// Limit concurrent requests instead of launching one request per card at once.
+	for (let offset = 0; offset < ids.length; offset += 8) {
+		await Promise.all(ids.slice(offset, offset + 8).map((id) => fetchNote(id, false)))
+	}
+	// A creation date in the index does not require another body download.
+	for (const summary of index) {
+		const note = store.notes.getNote(summary.id)
+		if (note && note.created !== summary.created && Number.isSafeInteger(summary.created) && summary.created > 0) {
+			store.notes.setNoteAttribute({ noteId: summary.id, attribute: 'created', value: summary.created })
+		}
+	}
+	if (store.notes.notes.some((note) => !note.deleting && (typeof note.content !== 'string' || note.error))) {
+		throw new Error('Could not load entire board')
+	}
 }
 
 function _updateNote(note) {
@@ -252,17 +396,15 @@ function _updateNote(note) {
 					// content is already up-to-date
 					// => update note with remote data
 					_updateLocalNote({ ...remote, unsaved: false })
-				} else if (remote.content === reference.content) {
-					// remote content has not changed
-					// => use all other attributes and sync again
-					_updateLocalNote(
-						copyNote(remote, note, ['content']),
-						copyNote(remote, {}),
-					)
-					queueCommand(note.id, 'content')
 				} else {
-					logger.info('Note update conflict. Manual resolution required.', { noteId: note.id })
-					store.notes.setNoteAttribute({ noteId: note.id, attribute: 'conflict', value: remote })
+					const merged = mergeConcurrentDocuments(note.content, remote.content, reference?.content, remote)
+					if (merged !== null) {
+						_updateLocalNote(copyNote(remote, { ...note, content: merged }, ['content']), copyNote(remote, {}))
+						queueCommand(note.id, 'content')
+					} else {
+						logger.info('Note update conflict. Manual resolution required.', { noteId: note.id })
+						store.notes.setNoteAttribute({ noteId: note.id, attribute: 'conflict', value: remote })
+					}
 				}
 			} else {
 				store.notes.setNoteAttribute({ noteId: note.id, attribute: 'saveError', value: true })
@@ -274,12 +416,24 @@ function _updateNote(note) {
 
 export function conflictSolutionLocal(note) {
 	note.etag = note.conflict.etag
+	note.content = mergeDocuments(note.content, note.conflict.content, visibleBody(note.content), note.conflict) ?? note.content
 	_updateLocalNote(
 		copyNote(note.conflict, note, ['content']),
 		copyNote(note.conflict, {}),
 	)
 	store.notes.setNoteAttribute({ noteId: note.id, attribute: 'conflict', value: undefined })
 	queueCommand(note.id, 'content')
+}
+
+export async function conflictSolutionKeepBoth(note) {
+	if (!note.conflict) {
+		return
+	}
+	const title = note.title + ' (' + t('notes', 'Conflict copy') + ')'
+	await createNote(note.category, title, conflictCopyDocument(note.content))
+	// The conflicting server note was not modified; refresh it only after the copy succeeded.
+	conflictSolutionRemote(note)
+	await fetchNote(note.id)
 }
 
 export function conflictSolutionRemote(note) {
@@ -314,18 +468,88 @@ export function undoDeleteNote(note) {
 		})
 }
 
-export async function deleteNote(noteId, onNoteDeleted) {
+export async function deleteNote(noteId) {
 	store.notes.setNoteAttribute({ noteId, attribute: 'deleting', value: 'deleting' })
 	try {
 		await axios.delete(url('/notes/' + noteId))
 	} catch (err) {
 		logger.error('Deleting note has failed', { noteId, error: err })
 		handleSyncError(t('notes', 'Deleting note {id} has failed.', { id: noteId }), err)
+		store.notes.setNoteAttribute({ noteId, attribute: 'deleting', value: false })
+		return false
 	}
-	// remove note always since we don't know when exactly the error happened
-	// (note could be deleted on server even if an error was thrown)
-	onNoteDeleted()
 	store.notes.removeNote(noteId)
+	return true
+}
+
+export async function confirmAndDeleteBoardNote(noteId) {
+	const note = store.notes.getNote(noteId)
+	if (!canDeleteBoardNote(note) || store.notes.favoritePending[noteId]) {
+		return null
+	}
+	let confirmed
+	try {
+		confirmed = await showConfirmation({
+			name: t('notes', 'Delete note'),
+			text: t('notes', 'Delete note "{title}"?', { title: note.title }, undefined, { escape: false }),
+			labelConfirm: t('notes', 'Delete'),
+			labelReject: t('notes', 'Cancel'),
+			severity: 'warning',
+		})
+	} catch {
+		return null
+	}
+	if (!confirmed) {
+		return null
+	}
+
+	let remote
+	try {
+		remote = await fetchNote(noteId, false)
+		if (!canDeleteBoardNote(remote) || !canDeleteBoardNote(store.notes.getNote(noteId))
+			|| store.notes.favoritePending[noteId] || typeof remote.content !== 'string') {
+			throw new Error('Note cannot be deleted')
+		}
+	} catch (error) {
+		logger.error('Error during preparing note for deletion', { error })
+		showError(t('notes', 'Error during preparing note for deletion.'))
+		return null
+	}
+
+	return await deleteNote(noteId) ? remote : null
+}
+
+const favoriteTimers = new Map()
+
+// Keep section membership stable during the reversible two-second window.
+export function toggleBoardFavorite(id) {
+	const note = store.notes.getNote(id)
+	if (!note) {
+		return
+	}
+	const pending = store.notes.favoritePending[id]
+	if (pending?.saving) {
+		return
+	}
+	if (pending) {
+		clearTimeout(favoriteTimers.get(id))
+		favoriteTimers.delete(id)
+		delete store.notes.favoritePending[id]
+		return
+	}
+	const favorite = !note.favorite
+	store.notes.favoritePending[id] = { favorite, saving: false }
+	favoriteTimers.set(id, setTimeout(async () => {
+		favoriteTimers.delete(id)
+		store.notes.favoritePending[id] = { favorite, saving: true }
+		try {
+			await setFavorite(id, favorite)
+		} catch {
+			// setFavorite reports the error.
+		} finally {
+			delete store.notes.favoritePending[id]
+		}
+	}, 2000))
 }
 
 export function setFavorite(noteId, favorite) {
@@ -353,13 +577,42 @@ export function setCategory(noteId, category) {
 			// the endpoint answers with the category alone, but the file moves with
 			// it, so the new path has to come from a refetch, whose own failure
 			// fetchNote() has already reported
-			return fetchNote(noteId).catch(() => {})
+			return fetchNote(noteId, false).then(() => stampNoteModification(noteId)).catch(() => {}).then(() => realCategory)
 		})
 		.catch((err) => {
 			logger.error('Updating the category for note has failed', { noteId, error: err })
 			handleSyncError(t('notes', 'Updating the category for note {id} has failed.', { id: noteId }), err)
 			throw err
 		})
+}
+
+/**
+ * Move only the requested notes using the native, permission-checked category endpoint.
+ * Independent requests keep partial failures retryable without resending successful moves.
+ *
+ * @param {number[]} ids - Note IDs selected by the user.
+ * @param {string} category - Destination category path.
+ */
+export async function moveBoardCategories(ids, category) {
+	const moved = []
+	const failed = []
+	for (const id of new Set(ids)) {
+		const note = store.notes.getNote(id)
+		if (!validBoardCategory(category) || !canMoveBoardNote(note) || store.notes.favoritePending[id]) {
+			failed.push(id)
+			continue
+		}
+		try {
+			if (note.category !== category && await setCategory(id, category) !== category) {
+				failed.push(id)
+			} else {
+				moved.push(id)
+			}
+		} catch {
+			failed.push(id)
+		}
+	}
+	return { moved, failed }
 }
 
 export function renameCategory(oldCategory, newCategory) {
@@ -409,7 +662,9 @@ function _processQueue() {
 						await _updateNote(store.notes.notesIds[cmd.noteId])
 						break
 					case 'autotitle':
-						await autotitleNote(cmd.noteId)
+						if (!store.notes.getNote(cmd.noteId)?.conflict && !store.notes.getNote(cmd.noteId)?.saveError) {
+							await autotitleNote(cmd.noteId)
+						}
 						break
 					default:
 						logger.error('Unknown queue command', { type: cmd.type })

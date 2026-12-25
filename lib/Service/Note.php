@@ -89,6 +89,10 @@ class Note {
 		return !$this->file->isUpdateable();
 	}
 
+	public function getDeletable() : bool {
+		return !$this->getReadOnly() && $this->file->isDeletable();
+	}
+
 	public function getData(array $exclude = []) : array {
 		$data = [];
 		if (!in_array('id', $exclude)) {
@@ -109,6 +113,16 @@ class Note {
 		if (!in_array('readonly', $exclude)) {
 			$data['readonly'] = $this->getReadOnly();
 		}
+		if (!in_array('deletable', $exclude)) {
+			$data['deletable'] = $this->getDeletable();
+		}
+		// File creation time is optional and may be unavailable on older storage backends.
+		if (!in_array('created', $exclude) && method_exists($this->file, 'getCreationTime')) {
+			$created = $this->file->getCreationTime();
+			if ($created > 0) {
+				$data['created'] = $created;
+			}
+		}
 		$data['internalPath'] = $this->noteUtil->getPathForUser($this->file);
 		$data['shareTypes'] = $this->noteUtil->getShareTypes($this->file);
 		$data['isShared'] = (bool)count($data['shareTypes']);
@@ -127,6 +141,9 @@ class Note {
 				$data['error'] = true;
 				$data['errorType'] = get_class($e);
 				$data['readonly'] = true;
+				if (!in_array('deletable', $exclude)) {
+					$data['deletable'] = false;
+				}
 			}
 		}
 		return $data;
@@ -170,10 +187,17 @@ class Note {
 		$this->noteUtil->deleteEmptyFolder($oldParent, $this->notesFolder);
 	}
 
-	public function setContent(string $content) : void {
+	public function setContent(string $content, bool $preserveModified = false) : void {
 		$this->noteUtil->ensureNoteIsWritable($this->file);
 		$this->noteUtil->ensureSufficientStorage($this->file->getParent(), strlen($content));
+		$modified = $preserveModified
+			&& $this->noteUtil->stripBoardMetadata($this->getContent()) === $this->noteUtil->stripBoardMetadata($content)
+			? $this->getModified()
+			: null;
 		$this->file->putContent($content);
+		if ($modified !== null) {
+			$this->setModified($modified);
+		}
 	}
 
 	public function setModified(int $modified) : void {
