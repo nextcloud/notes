@@ -149,7 +149,11 @@ export const useNotesStore = defineStore('notes', {
 				return a.title.localeCompare(b.title)
 			}
 
-			notes.sort(state.selectedCategory === null ? cmpRecent : cmpCategory)
+			if (appStore.settings.sortMode === 'title') {
+				notes.sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.title.localeCompare(b.title))
+			} else {
+				notes.sort(state.selectedCategory === null ? cmpRecent : cmpCategory)
+			}
 
 			return notes
 		},
