@@ -137,7 +137,7 @@ OC.L10N.register(
     "Creating new note has failed." : "新建筆記失敗",
     "Saving note {id} has failed." : "儲存筆記 {id} 失敗。",
     "Updating title for note {id} has failed." : "更新筆記標題 {id} 失敗。",
-    "Undo delete has failed for note {title}." : "復原刪除  {title} 筆記失敗。",
+    "Undo delete has failed for note {title}." : "復原刪除 {title} 筆記失敗。",
     "Deleting note {id} has failed." : "刪除筆記 {id} 失敗",
     "Toggling favorite for note {id} has failed." : "增/減筆記{id} 到最愛失敗",
     "Updating the note's category has failed. Is the target directory writable?" : "更新筆記的分類失敗。檢查目的地目錄屬性是否為可寫入？",
