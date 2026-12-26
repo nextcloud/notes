@@ -81,6 +81,7 @@ class SettingsService {
 					return $value === 'true' || $value === true;
 				},
 			],
+			'sortMode' => $this->getListAttrs('sortMode', ['modified', 'title']),
 		];
 	}
 
