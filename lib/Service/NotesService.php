@@ -91,30 +91,53 @@ class NotesService {
 		return $note;
 	}
 
-	public function search(string $userId, string $search) : array {
+	/**
+	 * Find notes that contain all terms in their title, category or content
+	 *
+	 * @param int $offset number of matching notes to skip
+	 * @return list<Note> most recently modified first
+	 */
+	public function search(string $userId, string $search, int $limit, int $offset = 0) : array {
 		$terms = preg_split('/\s+/', $search);
 		$notes = $this->getAll($userId)['notes'];
-		return array_values(array_filter(
-			$notes,
-			function (Note $note) use ($terms) : bool {
-				return $this->searchTermsInNote($note, $terms);
+		usort($notes, static fn (Note $a, Note $b) : int => [$b->getModified(), $b->getId()] <=> [$a->getModified(), $a->getId()]);
+
+		$result = [];
+		$skipped = 0;
+		foreach ($notes as $note) {
+			if (count($result) >= $limit) {
+				break;
 			}
-		));
+			if (!$this->searchTermsInNote($note, $terms)) {
+				continue;
+			}
+			if ($skipped < $offset) {
+				$skipped++;
+				continue;
+			}
+			$result[] = $note;
+		}
+		return $result;
 	}
 
 	private function searchTermsInNote(Note $note, array $terms) : bool {
-		try {
-			$d = $note->getData();
-			$strings = [ $d['title'], $d['category'], $d['content'] ];
-			foreach ($terms as $term) {
-				if (!$this->searchTermInData($strings, $term)) {
-					return false;
-				}
-			}
+		$titleAndCategory = [ $note->getTitle(), $note->getCategory() ];
+		// reading the content is expensive, so it is only done for the remaining terms
+		$terms = array_filter($terms, fn (string $term) : bool => !$this->searchTermInData($titleAndCategory, $term));
+		if ($terms === []) {
 			return true;
+		}
+		try {
+			$content = [ $note->getContent() ];
 		} catch (\Throwable $e) {
 			return false;
 		}
+		foreach ($terms as $term) {
+			if (!$this->searchTermInData($content, $term)) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	private function searchTermInData(array $strings, string $term) : bool {
