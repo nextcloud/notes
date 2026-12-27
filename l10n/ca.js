@@ -49,7 +49,7 @@ OC.L10N.register(
     "Show hidden files" : "Mostra els fitxers ocults",
     "Load recently updated note on startup" : "Carrega la nota actualitzada més recentment en iniciar",
     "Mobile apps" : "Aplicacions mòbils",
-    "Shortcuts" : "Enllaços directes",
+    "Shortcuts" : "Dreceres",
     "_Delete category \"{category}\" and its {count} note?_::_Delete category \"{category}\" and its {count} notes?_" : ["Voleu suprimir la categoria «{category}» i la nota que conté?","Voleu suprimir la categoria «{category}» i les {count} notes que conté?"],
     "Delete category" : "Suprimeix la categoria",
     "Delete" : "Elimina",
