@@ -168,4 +168,32 @@ class NoteTest extends NotesTestCase {
 		self::assertSame($expected, $note->getDeletable());
 	}
 
+	public static function creationTimes(): array {
+		return [
+			'known timestamp' => [123456, false],
+			'unknown timestamp' => [0, false],
+			'excluded timestamp' => [123456, true],
+		];
+	}
+
+	#[DataProvider('creationTimes')]
+	public function testCreationTimeIsOptional(int $created, bool $excluded): void {
+		$file = $this->createMock(File::class);
+		$file->expects($excluded ? self::never() : self::once())->method('getCreationTime')->willReturn($created);
+		$noteUtil = $this->createMock(NoteUtil::class);
+		$noteUtil->util = $this->noteUtil->util;
+		$noteUtil->method('getPathForUser')->willReturn('/Notes/note.md');
+		$noteUtil->method('getShareTypes')->willReturn([]);
+		$exclude = ['id', 'title', 'modified', 'category', 'favorite', 'readonly', 'deletable', 'content'];
+		if ($excluded) {
+			$exclude[] = 'created';
+		}
+		$data = (new Note($file, $this->createMock(Folder::class), $noteUtil))->getData($exclude);
+		if (!$excluded && $created > 0) {
+			self::assertSame($created, $data['created']);
+		} else {
+			self::assertArrayNotHasKey('created', $data);
+		}
+	}
+
 }

@@ -117,7 +117,7 @@ class Note {
 			$data['deletable'] = $this->getDeletable();
 		}
 		// File creation time is optional and may be unavailable on older storage backends.
-		if (!in_array('created', $exclude) && method_exists($this->file, 'getCreationTime')) {
+		if (!in_array('created', $exclude)) {
 			$created = $this->file->getCreationTime();
 			if ($created > 0) {
 				$data['created'] = $created;

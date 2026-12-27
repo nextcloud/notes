@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test'
 
 import { expect, test } from '@playwright/test'
+import { setCheckbox } from '../support/checkbox.ts'
 import { login } from '../support/login.ts'
 import { uniqueTitle } from '../support/note.ts'
 
@@ -17,11 +18,8 @@ async function setBoardEnabled(page: Page, enabled: boolean) {
 	await page.getByText('Notes settings', { exact: true }).first().click()
 	await page.getByText('Experimental features', { exact: true }).first().click()
 	const setting = page.getByRole('checkbox', { name: 'Experimental \'Keep\' View' })
-	await expect(setting).toBeVisible()
-	if (enabled !== await setting.isChecked()) {
-		await setting.setChecked(enabled)
-	}
-	await expect(setting).toHaveJSProperty('checked', enabled)
+	await setCheckbox(setting, enabled)
+	await expect(setting).toBeEnabled()
 	await page.keyboard.press('Escape')
 	if (enabled) {
 		await page.goto('/index.php/apps/notes/board')
@@ -50,7 +48,7 @@ test('Notes dark mode persists through reload and themes the board', async ({ pa
 		await page.getByText('Notes settings', { exact: true }).first().click()
 		await page.getByText('Experimental features', { exact: true }).first().click()
 		const setting = page.getByRole('checkbox', { name: 'Enable dark mode for Notes' })
-		await setting.setChecked(true)
+		await setCheckbox(setting)
 		await expect(root).toHaveClass(/notes-dark/)
 		await expect(root).toHaveCSS('color-scheme', 'dark')
 		await page.keyboard.press('Escape')
@@ -59,7 +57,7 @@ test('Notes dark mode persists through reload and themes the board', async ({ pa
 	} finally {
 		await page.getByText('Notes settings', { exact: true }).first().click()
 		await page.getByText('Experimental features', { exact: true }).first().click()
-		await page.getByRole('checkbox', { name: 'Enable dark mode for Notes' }).setChecked(false)
+		await setCheckbox(page.getByRole('checkbox', { name: 'Enable dark mode for Notes' }), false)
 		await expect(root).not.toHaveClass(/notes-dark/)
 		await page.keyboard.press('Escape')
 		await setBoardEnabled(page, false)
@@ -80,7 +78,7 @@ test('board preserves favorites, checkboxes and the note route', async ({ page, 
 		await page.getByRole('textbox', { name: 'Search for notes' }).fill(title)
 		const card = page.locator('.board-card').filter({ hasText: title })
 		await expect(card.getByRole('link', { name: title })).toBeVisible()
-		await card.getByRole('checkbox', { name: 'Milk' }).check()
+		await setCheckbox(card.getByRole('checkbox', { name: 'Milk' }))
 		await expect(page).toHaveURL(/\/board$/)
 		await expect.poll(async () => (await (await request.get(path, { headers })).json()).content).toContain('- [x] Milk')
 		await card.getByRole('button', { name: 'Add to favorites' }).click()
@@ -316,8 +314,8 @@ test('board category and color changes work in cards, the editor dialog and mult
 		await page.getByRole('dialog', { name: 'Color for ' + prefix + 'A', exact: true }).getByRole('button', { name: 'Blue', exact: true }).click()
 		await expect.poll(async () => (await readNote(ids[0])).content).toContain('color=sky')
 		await page.getByRole('button', { name: 'Select notes', exact: true }).click()
-		await page.getByRole('checkbox', { name: 'Select ' + prefix + 'A', exact: true }).check()
-		await page.getByRole('checkbox', { name: 'Select ' + prefix + 'B', exact: true }).check()
+		await setCheckbox(page.getByRole('checkbox', { name: 'Select ' + prefix + 'A', exact: true }))
+		await setCheckbox(page.getByRole('checkbox', { name: 'Select ' + prefix + 'B', exact: true }))
 		const bulkColor = page.getByRole('button', { name: 'Color for selected notes', exact: true })
 		const bulkPalette = page.getByRole('dialog', { name: 'Color for selected notes', exact: true })
 		await bulkColor.click()

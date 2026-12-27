@@ -468,7 +468,7 @@ export function undoDeleteNote(note) {
 		})
 }
 
-export async function deleteNote(noteId) {
+export async function deleteNote(noteId, onDeleted) {
 	store.notes.setNoteAttribute({ noteId, attribute: 'deleting', value: 'deleting' })
 	try {
 		await axios.delete(url('/notes/' + noteId))
@@ -478,11 +478,16 @@ export async function deleteNote(noteId) {
 		store.notes.setNoteAttribute({ noteId, attribute: 'deleting', value: false })
 		return false
 	}
-	store.notes.removeNote(noteId)
+	// Notify the view while the deleted note's component is still mounted.
+	try {
+		onDeleted?.()
+	} finally {
+		store.notes.removeNote(noteId)
+	}
 	return true
 }
 
-export async function confirmAndDeleteBoardNote(noteId) {
+export async function confirmAndDeleteBoardNote(noteId, onDeleted) {
 	const note = store.notes.getNote(noteId)
 	if (!canDeleteBoardNote(note) || store.notes.favoritePending[noteId]) {
 		return null
@@ -516,7 +521,7 @@ export async function confirmAndDeleteBoardNote(noteId) {
 		return null
 	}
 
-	return await deleteNote(noteId) ? remote : null
+	return await deleteNote(noteId, () => onDeleted?.(remote)) ? remote : null
 }
 
 const favoriteTimers = new Map()

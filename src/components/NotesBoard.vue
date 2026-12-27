@@ -530,10 +530,9 @@ export default {
 			this.noteOperation = 'delete'
 			this.noteOperationError = ''
 			try {
-				const deleted = await confirmAndDeleteBoardNote(id)
-				if (deleted) {
+				await confirmAndDeleteBoardNote(id, (deleted) => {
 					this.$emit('noteDeleted', deleted)
-				}
+				})
 			} finally {
 				this.noteOperation = null
 			}

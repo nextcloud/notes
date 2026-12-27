@@ -34,7 +34,7 @@ vi.mock('../store.js', () => ({
 }))
 
 import { applyMetadata, createDocument, readDocument } from '../BoardMetadata.js'
-import { confirmAndDeleteBoardNote, fetchNote, loadBoardDocuments, moveBoardCategories, setBoardColor, setBoardColors, toggleBoardFavorite } from '../NotesService.js'
+import { confirmAndDeleteBoardNote, deleteNote, fetchNote, loadBoardDocuments, moveBoardCategories, setBoardColor, setBoardColors, toggleBoardFavorite } from '../NotesService.js'
 
 const now = Date.parse('2026-12-22T09:00:00.000Z')
 function makeNote(id, etag, body = 'Text') {
@@ -242,6 +242,22 @@ describe('board synchronization', () => {
 })
 
 describe('board deletion', () => {
+	it('notifies the view after successful deletion but before removing the local note', async () => {
+		const onDeleted = vi.fn(() => {
+			expect(mocks.delete).toHaveBeenCalledExactlyOnceWith('apps/notes/notes/1')
+			expect(mocks.notes[0].id).toBe(1)
+			expect(mocks.notes[0].deleting).toBe('deleting')
+		})
+		let resolveDelete
+		mocks.delete.mockImplementation(() => new Promise((resolve) => { resolveDelete = resolve }))
+		const deletion = deleteNote(1, onDeleted)
+		expect(onDeleted).not.toHaveBeenCalled()
+		resolveDelete()
+		expect(await deletion).toBe(true)
+		expect(onDeleted).toHaveBeenCalledTimes(1)
+		expect(mocks.notes).toHaveLength(0)
+	})
+
 	it('does not even ask for confirmation without all file permissions', async () => {
 		for (const note of [
 			{ readonly: true, deletable: true },
@@ -274,10 +290,12 @@ describe('board deletion', () => {
 	})
 
 	it('retains the note and does not return an undo snapshot after a failed DELETE', async () => {
+		const onDeleted = vi.fn()
 		mocks.showConfirmation.mockResolvedValue(true)
 		mocks.get.mockResolvedValue({ data: { ...mocks.notes[0] } })
 		mocks.delete.mockRejectedValue({ response: { status: 403, data: {} } })
-		expect(await confirmAndDeleteBoardNote(1)).toBeNull()
+		expect(await confirmAndDeleteBoardNote(1, onDeleted)).toBeNull()
+		expect(onDeleted).not.toHaveBeenCalled()
 		expect(mocks.notes).toHaveLength(1)
 		expect(mocks.notes[0].deleting).toBe(false)
 		expect(mocks.showError).toHaveBeenCalled()
@@ -285,10 +303,15 @@ describe('board deletion', () => {
 
 	it('returns the original complete Markdown for undo only after a successful deletion', async () => {
 		const serverNote = makeNote(1, 'b', 'Latest text')
+		const onDeleted = vi.fn((note) => {
+			expect(note).toEqual(serverNote)
+			expect(mocks.notes[0].id).toBe(1)
+		})
 		mocks.showConfirmation.mockResolvedValue(true)
 		mocks.get.mockResolvedValue({ data: serverNote })
 		mocks.delete.mockResolvedValue({ data: [] })
-		expect(await confirmAndDeleteBoardNote(1)).toEqual(serverNote)
+		expect(await confirmAndDeleteBoardNote(1, onDeleted)).toEqual(serverNote)
+		expect(onDeleted).toHaveBeenCalledExactlyOnceWith(serverNote)
 		expect(mocks.get).toHaveBeenCalledWith('apps/notes/notes/1?trackView=0')
 		expect(mocks.delete).toHaveBeenCalledExactlyOnceWith('apps/notes/notes/1')
 		expect(mocks.notes).toHaveLength(0)

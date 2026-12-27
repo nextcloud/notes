@@ -11,8 +11,8 @@ namespace OCA\Notes\Tests\Unit\Service;
 
 use OCA\Notes\Service\MetaService;
 use OCA\Notes\Service\NoteNotWritableException;
-use OCA\Notes\Service\NoteUtil;
 use OCA\Notes\Service\NotesService;
+use OCA\Notes\Service\NoteUtil;
 use OCA\Notes\Service\SettingsService;
 use OCA\Notes\Tests\Unit\NotesTestCase;
 use OCP\Files\File;

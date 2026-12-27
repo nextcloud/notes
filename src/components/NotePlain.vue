@@ -495,18 +495,18 @@ export default {
 			this.actionsOpen = false
 			this.deletingNote = true
 			this.$emit('deletionPending', true)
-			let deleted
 			try {
-				deleted = await confirmAndDeleteBoardNote(this.note.id)
-				if (deleted) {
+				await confirmAndDeleteBoardNote(this.note.id, (deleted) => {
 					this.undoDrafts()
-				}
+					this.deletingNote = false
+					this.$emit('deletionPending', false)
+					this.$emit('noteDeleted', deleted)
+				})
 			} finally {
-				this.deletingNote = false
-				this.$emit('deletionPending', false)
-			}
-			if (deleted) {
-				this.$emit('noteDeleted', deleted)
+				if (this.deletingNote) {
+					this.deletingNote = false
+					this.$emit('deletionPending', false)
+				}
 			}
 		},
 

@@ -28,17 +28,25 @@ class OpenNoteTest extends TestCase {
 		return [
 			'board' => [true, 'notes.page.indexboardnote', '/apps/notes/board/note/42'],
 			'list' => [false, 'notes.page.indexnote', '/apps/notes/note/42'],
+			'no session' => [null, 'notes.page.indexnote', '/apps/notes/note/42'],
 		];
 	}
 
 	#[DataProvider('views')]
-	public function testOpenNoteUsesCurrentUserPreference(bool $enabled, string $route, string $url): void {
-		$user = $this->createMock(IUser::class);
-		$user->method('getUID')->willReturn('alice');
+	public function testOpenNoteUsesCurrentUserPreference(?bool $enabled, string $route, string $url): void {
+		$user = null;
+		if ($enabled !== null) {
+			$user = $this->createMock(IUser::class);
+			$user->method('getUID')->willReturn('alice');
+		}
 		$session = $this->createMock(IUserSession::class);
 		$session->method('getUser')->willReturn($user);
 		$settings = $this->createMock(SettingsService::class);
-		$settings->expects(self::once())->method('getValueBool')->with('alice', 'boardViewEnabled')->willReturn($enabled);
+		if ($enabled === null) {
+			$settings->expects(self::never())->method('getValueBool');
+		} else {
+			$settings->expects(self::once())->method('getValueBool')->with('alice', 'boardViewEnabled')->willReturn($enabled);
+		}
 		$urls = $this->createMock(IURLGenerator::class);
 		$urls->expects(self::once())->method('linkToRoute')->with($route, ['id' => 42])->willReturn($url);
 		$controller = new PageController(

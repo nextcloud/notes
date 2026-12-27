@@ -366,9 +366,9 @@ export default {
 				if (!note || note.errorType || note.readonly || note.deletable === false) {
 					throw new Error('Note cannot be deleted')
 				}
-				if (await deleteNote(this.note.id)) {
+				await deleteNote(this.note.id, () => {
 					this.$emit('noteDeleted', note)
-				}
+				})
 			} catch (e) {
 				logger.error('Error during preparing note for deletion', { error: e })
 				showError(this.t('notes', 'Error during preparing note for deletion.'))

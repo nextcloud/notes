@@ -93,8 +93,8 @@ class PageController extends Controller {
 	#[NoAdminRequired]
 	#[NoCSRFRequired]
 	public function openNote(int $id) : RedirectResponse {
-		$userId = $this->userSession->getUser()->getUID();
-		$route = $this->settingsService->getValueBool($userId, 'boardViewEnabled')
+		$user = $this->userSession->getUser();
+		$route = $user !== null && $this->settingsService->getValueBool($user->getUID(), 'boardViewEnabled')
 			? 'notes.page.indexboardnote'
 			: 'notes.page.indexnote';
 		$response = new RedirectResponse($this->urlGenerator->linkToRoute($route, ['id' => $id]));
