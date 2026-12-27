@@ -43,6 +43,8 @@
 		"vue-router": "^5.4.0"
 	},
 	"devDependencies": {
+		"@babel/core": "^8.1.9",
+		"@babel/preset-env": "^8.1.5",
 		"@nextcloud/babel-config": "^2.0.0",
 		"@nextcloud/browserslist-config": "^3.1.2",
 		"@nextcloud/e2e-test-server": "^0.6.1",
