@@ -16,13 +16,14 @@ use OCA\Notes\Service\Util;
 use OCP\Files\IRootFolder;
 use OCP\IDBConnection;
 use OCP\IL10N;
+use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Share\IManager;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 
 abstract class NotesTestCase extends TestCase {
-	protected function createNoteUtil(?IManager $shareManager = null): NoteUtil {
+	protected function createNoteUtil(?IManager $shareManager = null, ?IUserManager $userManager = null): NoteUtil {
 		$l10n = $this->createMock(IL10N::class);
 		$l10n->method('t')->willReturnArgument(0);
 
@@ -37,6 +38,7 @@ abstract class NotesTestCase extends TestCase {
 			$shareManager ?? $this->createMock(IManager::class),
 			$this->createMock(IUserSession::class),
 			$this->createMock(SettingsService::class),
+			$userManager ?? $this->createMock(IUserManager::class),
 		);
 	}
 }

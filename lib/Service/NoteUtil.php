@@ -15,6 +15,7 @@ use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use OCP\Files\NotFoundException;
 use OCP\IDBConnection;
+use OCP\IUserManager;
 use OCP\IUserSession;
 use OCP\Share\IManager;
 use OCP\Share\IShare;
@@ -28,6 +29,7 @@ class NoteUtil {
 	private IManager $shareManager;
 	private IUserSession $userSession;
 	private SettingsService $settingsService;
+	private IUserManager $userManager;
 
 	public function __construct(
 		Util $util,
@@ -37,6 +39,7 @@ class NoteUtil {
 		IManager $shareManager,
 		IUserSession $userSession,
 		SettingsService $settingsService,
+		IUserManager $userManager,
 	) {
 		$this->util = $util;
 		$this->root = $root;
@@ -45,6 +48,7 @@ class NoteUtil {
 		$this->shareManager = $shareManager;
 		$this->userSession = $userSession;
 		$this->settingsService = $settingsService;
+		$this->userManager = $userManager;
 	}
 
 	public function getRoot() : IRootFolder {
@@ -350,12 +354,13 @@ class NoteUtil {
 	 * Candidate share types per file id, or null when nothing has been
 	 * preloaded. getSharesInFolder() reports shares that getSharesBy() filters
 	 * out — expired ones, those of disabled users, and link or email shares
-	 * whose owner may no longer create them — so a candidate is confirmed with
-	 * getSharesBy() before it is reported.
+	 * whose owner may no longer create them. A type maps to true when one of
+	 * its shares is certain to pass that filter, and to false when it has to be
+	 * confirmed with getSharesBy() before it is reported.
 	 *
 	 * A file id present with an empty list means "not shared".
 	 *
-	 * @var array<int, list<IShare::TYPE_*>>|null
+	 * @var array<int, array<int, bool>>|null
 	 */
 	private ?array $cachedShareTypes = null;
 
@@ -398,16 +403,31 @@ class NoteUtil {
 					continue;
 				}
 				foreach ($shares as $share) {
-					$collected[$fileId][$share->getShareType()] = true;
+					$type = $share->getShareType();
+					$collected[$fileId][$type] = ($collected[$fileId][$type] ?? false) || $this->isCertainlyValid($share, $uid);
 				}
 			}
 		}
 
-		$this->cachedShareTypes = array_map(
-			static fn (array $present): array
-				=> array_values(array_intersect(self::SHARE_TYPES, array_keys($present))),
-			$collected,
-		);
+		$this->cachedShareTypes = $collected;
+	}
+
+	/**
+	 * Whether getSharesBy() is known to report the share. A negative answer
+	 * only means that the share manager has to decide.
+	 */
+	private function isCertainlyValid(IShare $share, string $initiator): bool {
+		if ($share->isExpired() || $share->getSharedBy() !== $initiator) {
+			return false;
+		}
+
+		$owner = $this->userManager->get($share->getShareOwner());
+		if ($owner?->isEnabled() !== true || $this->userManager->get($initiator)?->isEnabled() !== true) {
+			return false;
+		}
+
+		return !in_array($share->getShareType(), [IShare::TYPE_LINK, IShare::TYPE_EMAIL], true)
+			|| $this->shareManager->shareApiAllowLinks($owner);
 	}
 
 	/**
@@ -432,36 +452,25 @@ class NoteUtil {
 	 * @return list<int> share types of $file, in SHARE_TYPES order
 	 */
 	public function getShareTypes(File $file): array {
-		$fileId = $file->getId();
-		if ($this->cachedShareTypes !== null && array_key_exists($fileId, $this->cachedShareTypes)) {
-			return $this->fetchShareTypes($file, $this->cachedShareTypes[$fileId]);
-		}
-		return $this->fetchShareTypes($file);
+		$preloaded = $this->cachedShareTypes[$file->getId()] ?? null;
+		$candidates = $preloaded === null
+			? self::SHARE_TYPES
+			: array_values(array_intersect(self::SHARE_TYPES, array_keys($preloaded)));
+
+		return array_values(array_filter(
+			$candidates,
+			fn (int $type): bool => ($preloaded[$type] ?? false) || $this->isSharedByOwner($file, $type),
+		));
 	}
 
 	/**
-	 * Confirms share types against the share manager, one query per type.
+	 * Asks the share manager, which costs one query.
 	 *
-	 * @param list<IShare::TYPE_*>|null $candidates types to check, all of SHARE_TYPES when null
-	 * @return list<int>
+	 * @param IShare::TYPE_* $shareType
 	 */
-	private function fetchShareTypes(File $file, ?array $candidates = null): array {
+	private function isSharedByOwner(File $file, int $shareType): bool {
 		$owner = $file->getOwner();
-		if ($owner === null) {
-			return [];
-		}
-
-		$userId = $owner->getUID();
-		$shareTypes = [];
-
-		foreach ($candidates ?? self::SHARE_TYPES as $shareType) {
-			$shares = $this->shareManager->getSharesBy($userId, $shareType, $file, false, 1, 0);
-
-			if (count($shares)) {
-				$shareTypes[] = $shareType;
-			}
-		}
-
-		return $shareTypes;
+		return $owner !== null
+			&& $this->shareManager->getSharesBy($owner->getUID(), $shareType, $file, false, 1, 0) !== [];
 	}
 }
