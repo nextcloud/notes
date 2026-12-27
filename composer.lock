@@ -1113,7 +1113,8 @@
                 "issues": "https://github.com/nextcloud-deps/ocp/issues",
                 "source": "https://github.com/nextcloud-deps/ocp/tree/stable33"
             },
-            "time": "2026-12-15T17:30:34+00:00"
+            "time": "2026-12-15T17:30:34+00:00",
+            "published-time": "2026-12-15T17:30:39+00:00"
         },
         {
             "name": "nikic/php-parser",
@@ -4759,5 +4760,5 @@
     "platform-overrides": {
         "php": "8.3.37"
     },
-    "plugin-api-version": "2.9.0"
+    "plugin-api-version": "2.11.0"
 }
