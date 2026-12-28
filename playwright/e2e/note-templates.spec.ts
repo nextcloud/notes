@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -7,7 +7,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 
 import { expect, test } from '@playwright/test'
 import { login } from '../support/login.ts'
-import { currentNoteId, newNoteButton, uniqueTitle, waitForNoteRoute } from '../support/note.ts'
+import { currentNoteId, newNoteButton, uniqueTitle, waitForNewNoteRoute } from '../support/note.ts'
 import { NoteEditor } from '../support/sections/NoteEditor.ts'
 import { removeTemplates, stubNoTemplates, stubTemplate } from '../support/templates.ts'
 
@@ -49,7 +49,7 @@ test.describe('Note templates', () => {
 
 		const previousNoteId = currentNoteId(page)
 		await newNoteButton(page).click()
-		await waitForNoteRoute(page, previousNoteId)
+		await waitForNewNoteRoute(page, previousNoteId)
 
 		await expect(templatePicker(page)).toHaveCount(0)
 	})
@@ -70,7 +70,7 @@ test.describe('Note templates', () => {
 		await expect(picker.getByRole('radio', { name: label })).toBeChecked()
 		await picker.getByRole('button', { name: 'Create note' }).click()
 
-		await waitForNoteRoute(page, previousNoteId)
+		await waitForNewNoteRoute(page, previousNoteId)
 		await expect(picker).toHaveCount(0)
 		await expectNoteContent(page, content)
 	})
@@ -86,7 +86,7 @@ test.describe('Note templates', () => {
 		await expect(picker).toBeVisible()
 		await picker.getByRole('button', { name: 'Create note' }).click()
 
-		await waitForNoteRoute(page, previousNoteId)
+		await waitForNewNoteRoute(page, previousNoteId)
 		await expectNoteContent(page, '')
 	})
 

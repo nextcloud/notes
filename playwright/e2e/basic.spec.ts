@@ -1,11 +1,11 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2025 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
 import { expect, test } from '@playwright/test'
 import { login } from '../support/login.ts'
-import { currentNoteId, newNoteButton, waitForNoteRoute } from '../support/note.ts'
+import { currentNoteId, newNoteButton, waitForNewNoteRoute } from '../support/note.ts'
 import { NoteEditor } from '../support/sections/NoteEditor.ts'
 
 test.describe('Basic checks', () => {
@@ -23,7 +23,7 @@ test.describe('Basic checks', () => {
 		const previousNoteId = currentNoteId(page)
 		await expect(newNoteButton(page)).toBeVisible()
 		await newNoteButton(page).click()
-		await waitForNoteRoute(page, previousNoteId)
+		await waitForNewNoteRoute(page, previousNoteId)
 
 		const editor = new NoteEditor(page)
 		await editor.type('Hello from Playwright')
@@ -34,7 +34,7 @@ test.describe('Basic checks', () => {
 		await page.goto('/index.php/apps/notes/')
 		const previousNoteId = currentNoteId(page)
 		await newNoteButton(page).click()
-		const noteId = await waitForNoteRoute(page, previousNoteId)
+		const noteId = await waitForNewNoteRoute(page, previousNoteId)
 
 		const editor = new NoteEditor(page)
 		await editor.type('Sharing sidebar smoke test')
@@ -55,7 +55,7 @@ test.describe('Basic checks', () => {
 		await page.goto('/index.php/apps/notes/')
 		const previousNoteId = currentNoteId(page)
 		await newNoteButton(page).click()
-		const noteId = await waitForNoteRoute(page, previousNoteId)
+		const noteId = await waitForNewNoteRoute(page, previousNoteId)
 
 		const editor = new NoteEditor(page)
 		const content = `Persistence check ${Date.now()}`
@@ -76,13 +76,14 @@ test.describe('Basic checks', () => {
 		const uniqueWord = `Findme${Date.now()}`
 		const previousNoteId = currentNoteId(page)
 		await newNoteButton(page).click()
-		const noteId = await waitForNoteRoute(page, previousNoteId)
+		const noteId = await waitForNewNoteRoute(page, previousNoteId)
 
 		const editor = new NoteEditor(page)
 		await editor.type(uniqueWord)
 		await editor.expectText(uniqueWord)
 
 		const noteLink = page.locator(`a[href$="/note/${noteId}"]`).first()
+		await expect(noteLink).toContainText(uniqueWord, { timeout: 15000 })
 
 		const searchField = page.getByRole('textbox', { name: 'Search for notes', exact: true })
 		await searchField.fill('this text matches no note at all')

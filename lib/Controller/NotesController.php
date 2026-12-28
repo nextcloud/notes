@@ -83,10 +83,10 @@ class NotesController extends Controller {
 				'errorMessage' => $errorMessage,
 			];
 			$etag = md5(json_encode($result));
-			return (new JSONResponse($result))
-				->setLastModified($nac['lastUpdate'] ?? null)
-				->setETag($etag)
-			;
+			$response = new JSONResponse($result);
+			$response->setLastModified($nac['lastUpdate'] ?? null);
+			$response->setETag($etag);
+			return $response;
 		});
 	}
 
@@ -139,9 +139,9 @@ class NotesController extends Controller {
 			);
 
 			$noteData = $this->helper->getNoteData($note);
-			return (new JSONResponse($noteData))
-				->setETag($noteData['etag'])
-			;
+			$response = new JSONResponse($noteData);
+			$response->setETag($noteData['etag']);
+			return $response;
 		});
 	}
 

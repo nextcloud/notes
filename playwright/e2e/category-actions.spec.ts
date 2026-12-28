@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -7,7 +7,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test'
 
 import { expect, test } from '@playwright/test'
 import { login } from '../support/login.ts'
-import { createNote, currentNoteId, newNoteButton, noteRow, uniqueTitle, waitForNoteRoute } from '../support/note.ts'
+import { createNote, currentNoteId, newNoteButton, noteRow, uniqueTitle, waitForNewNoteRoute } from '../support/note.ts'
 
 function appNavigation(page: Page): Locator {
 	return page.getByRole('navigation').filter({
@@ -71,7 +71,7 @@ async function ensureNotesView(page: Page): Promise<void> {
 
 	const previousNoteId = currentNoteId(page)
 	await newNoteButton(page).click()
-	await waitForNoteRoute(page, previousNoteId)
+	await waitForNewNoteRoute(page, previousNoteId)
 	await expect(notesSearchField(page)).toBeVisible()
 }
 
@@ -81,7 +81,7 @@ async function createNoteInSelectedCategory(page: Page, category: string): Promi
 	const previousNoteId = currentNoteId(page)
 	await notesViewNewNoteButton(page).click()
 
-	const noteId = await waitForNoteRoute(page, previousNoteId)
+	const noteId = await waitForNewNoteRoute(page, previousNoteId)
 	await expect(navigationRow(page, category).locator('.app-navigation-entry__counter-wrapper')).toContainText('1')
 
 	return noteId
@@ -114,15 +114,14 @@ async function createNoteViaApi(page: Page, category: string, title: string): Pr
 }
 
 async function openNoteFromList(page: Page, noteId: number): Promise<void> {
-	const previousNoteId = currentNoteId(page)
-	if (previousNoteId === noteId) {
+	if (currentNoteId(page) === noteId) {
 		return
 	}
 
 	const noteLink = page.locator(`a[href$="/note/${noteId}"]`).first()
 	await expect(noteLink).toBeVisible()
 	await noteLink.click()
-	await waitForNoteRoute(page, previousNoteId)
+	await expect.poll(() => currentNoteId(page)).toBe(noteId)
 }
 
 test.describe('Category actions', () => {
