@@ -9,7 +9,6 @@
 		:class="{ loading: saving }"
 		:showNavigation="true"
 		:open="settingsOpen"
-		:legacy="false"
 		@update:open="setSettingsOpen($event)"
 	>
 		<NcAppSettingsSection id="note-mode-section" :name="t('notes', 'General')">

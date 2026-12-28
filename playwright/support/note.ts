@@ -1,4 +1,4 @@
-/**
+/*!
  * SPDX-FileCopyrightText: 2026 Nextcloud GmbH and Nextcloud contributors
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
@@ -93,11 +93,23 @@ export async function openNoteActions(page: Page, noteId: number): Promise<Locat
 	return row
 }
 
-export async function waitForNoteRoute(page: Page, previousNoteId: number | null): Promise<number> {
-	await expect.poll(() => currentNoteId(page)).not.toBe(previousNoteId)
+/**
+ * Wait until the app opened the note that was just created and return its id.
+ *
+ * On start the app opens the last viewed note by itself. Only the route of a
+ * new note carries the `new` query, so that redirect is not mistaken for it.
+ *
+ * @param page The page object to use
+ * @param previousNoteId The id of the note that was open before
+ */
+export async function waitForNewNoteRoute(page: Page, previousNoteId: number | null): Promise<number> {
+	await expect(async () => {
+		expect(new URL(page.url()).searchParams.has('new')).toBe(true)
+		expect(currentNoteId(page)).not.toBe(previousNoteId)
+	}).toPass({ timeout: 5000 })
 
 	const noteId = currentNoteId(page)
-	if (noteId === null || noteId === previousNoteId) {
+	if (noteId === null) {
 		throw new Error('Expected to navigate to a note route')
 	}
 
@@ -124,7 +136,7 @@ export async function deleteAllNotes(request: APIRequestContext): Promise<void> 
 export async function createNote(page: Page, title: string): Promise<number> {
 	const previousNoteId = currentNoteId(page)
 	await newNoteButton(page).click()
-	const noteId = await waitForNoteRoute(page, previousNoteId)
+	const noteId = await waitForNewNoteRoute(page, previousNoteId)
 
 	const editor = new NoteEditor(page)
 	await editor.type(title)
