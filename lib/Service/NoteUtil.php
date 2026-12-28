@@ -21,6 +21,7 @@ use OCP\Share\IShare;
 
 class NoteUtil {
 	private const MAX_TITLE_LENGTH = 100;
+	private const MAX_FILENAME_BYTES = 255;
 	public Util $util;
 	private IDBConnection $db;
 	private IRootFolder $root;
@@ -131,6 +132,7 @@ class NoteUtil {
 	 */
 	public function generateFileName(Folder $folder, string $title, string $suffix, int $id) : string {
 		$title = $this->getSafeTitle($title);
+		$title = mb_strcut($title, 0, self::MAX_FILENAME_BYTES - strlen($suffix), 'UTF-8');
 		$filename = $title . $suffix;
 
 		// if file does not exist, that name has not been taken. Similar we don't
@@ -149,7 +151,8 @@ class NoteUtil {
 				$idSuffix = ' (2)';
 			}
 			// make sure there's enough room for the ID suffix before appending or it will be
-			// trimmed by getSafeTitle() and could cause infinite recursion
+			// trimmed by the length caps and could cause infinite recursion
+			$baseTitle = mb_strcut($baseTitle, 0, self::MAX_FILENAME_BYTES - strlen($suffix) - strlen($idSuffix), 'UTF-8');
 			$newTitle = mb_substr($baseTitle, 0, self::MAX_TITLE_LENGTH - mb_strlen($idSuffix), 'UTF-8') . $idSuffix;
 			return $this->generateFileName($folder, $newTitle, $suffix, $id);
 		}

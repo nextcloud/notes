@@ -140,6 +140,13 @@ class NoteUtilTest extends NotesTestCase {
 		self::assertSame('Title (4).txt', $this->noteUtil->generateFileName($folder, 'Title', '.txt', 7));
 	}
 
+	public function testGenerateFileNameFitsTheFilesystemNameLimitForMultibyteTitles(): void {
+		$filename = $this->noteUtil->generateFileName($this->folderContaining([]), str_repeat('日', 100), '.md', -1);
+
+		self::assertLessThanOrEqual(255, strlen($filename));
+		self::assertTrue(mb_check_encoding($filename, 'UTF-8'));
+	}
+
 	public function testGenerateFileNameShortensATitleAtTheLengthCapToFitTheSuffix(): void {
 		$longTitle = str_repeat('a', 100);
 		$folder = $this->folderContaining([$longTitle . '.txt' => 42]);
