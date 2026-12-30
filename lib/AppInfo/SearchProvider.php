@@ -52,11 +52,12 @@ class SearchProvider implements IProvider {
 	}
 
 	public function search(IUser $user, ISearchQuery $query): SearchResult {
-		$notes = $this->notesService->search($user->getUID(), $query->getTerm());
-		// sort by modified time
-		usort($notes, function (Note $a, Note $b) {
-			return $b->getModified() - $a->getModified();
-		});
+		$limit = max(1, $query->getLimit());
+		$offset = max(0, (int)$query->getCursor());
+		// one more note than requested tells whether there is a next page
+		$notes = $this->notesService->search($user->getUID(), $query->getTerm(), $limit + 1, $offset);
+		$hasMore = count($notes) > $limit;
+		$notes = array_slice($notes, 0, $limit);
 		// create SearchResultEntry from Note
 		$result = array_map(
 			function (Note $note) : SearchResultEntry {
@@ -75,6 +76,13 @@ class SearchProvider implements IProvider {
 			},
 			$notes
 		);
+		if ($hasMore) {
+			return SearchResult::paginated(
+				$this->getName(),
+				$result,
+				$offset + $limit
+			);
+		}
 		return SearchResult::complete(
 			$this->getName(),
 			$result
