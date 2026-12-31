@@ -15,8 +15,10 @@ use OCP\Files\File;
 use OCP\Files\Folder;
 use OCP\Files\Node;
 use OCP\IUser;
+use OCP\IUserManager;
 use OCP\Share\IManager;
 use OCP\Share\IShare;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\MockObject\MockObject;
 
 class NoteUtilShareTypesTest extends NotesTestCase {
@@ -26,6 +28,11 @@ class NoteUtilShareTypesTest extends NotesTestCase {
 	private array $sharesInFolder = [];
 	/** @var array<string, list<IShare>> keyed by "fileId:shareType" */
 	private array $sharesByFile = [];
+
+	/** @var list<string> */
+	private array $disabledUsers = [];
+	/** @var list<string> users who may not create link and email shares */
+	private array $usersWithoutLinks = [];
 
 	private int $getSharesInFolderCalls = 0;
 	private int $getSharesByCalls = 0;
@@ -58,7 +65,13 @@ class NoteUtilShareTypesTest extends NotesTestCase {
 				return $this->sharesByFile[($node?->getId() ?? 0) . ':' . $shareType] ?? [];
 			});
 
-		$this->noteUtil = $this->createNoteUtil($shareManager);
+		$shareManager->method('shareApiAllowLinks')
+			->willReturnCallback(fn (?IUser $user = null): bool => !in_array($user?->getUID(), $this->usersWithoutLinks, true));
+
+		$userManager = $this->createMock(IUserManager::class);
+		$userManager->method('get')->willReturnCallback(fn (string $uid): IUser => $this->user($uid));
+
+		$this->noteUtil = $this->createNoteUtil($shareManager, $userManager);
 	}
 
 	/** @return Folder&MockObject */
@@ -94,6 +107,7 @@ class NoteUtilShareTypesTest extends NotesTestCase {
 	private function user(string $uid = self::OWNER): IUser {
 		$user = $this->createMock(IUser::class);
 		$user->method('getUID')->willReturn($uid);
+		$user->method('isEnabled')->willReturn(!in_array($uid, $this->disabledUsers, true));
 		return $user;
 	}
 
@@ -101,10 +115,18 @@ class NoteUtilShareTypesTest extends NotesTestCase {
 	 * @param list<int> $shareTypes
 	 * @return list<IShare>
 	 */
-	private function shares(array $shareTypes): array {
-		return array_map(function (int $type): IShare {
+	private function shares(
+		array $shareTypes,
+		bool $expired = false,
+		string $owner = self::OWNER,
+		string $sharedBy = self::OWNER,
+	): array {
+		return array_map(function (int $type) use ($expired, $owner, $sharedBy): IShare {
 			$share = $this->createMock(IShare::class);
 			$share->method('getShareType')->willReturn($type);
+			$share->method('isExpired')->willReturn($expired);
+			$share->method('getShareOwner')->willReturn($owner);
+			$share->method('getSharedBy')->willReturn($sharedBy);
 			return $share;
 		}, $shareTypes);
 	}
@@ -120,30 +142,77 @@ class NoteUtilShareTypesTest extends NotesTestCase {
 		self::assertSame(0, $this->getSharesByCalls);
 	}
 
-	public function testReadingPreloadedNotesCostsOneQueryPerCandidate(): void {
+	public function testReadingPreloadedNotesCostsNoQuery(): void {
 		$root = $this->folder('/alice/files/Notes');
 		$this->sharesInFolder['/alice/files/Notes'] = [
-			7 => $this->shares([IShare::TYPE_LINK]),
+			7 => $this->shares([IShare::TYPE_LINK, IShare::TYPE_USER]),
 		];
 
 		$this->noteUtil->loadShareTypes([$root], $this->notesIn($root, range(1, 50)));
 		$this->getSharesInFolderCalls = 0;
 
 		for ($id = 1; $id <= 50; $id++) {
-			$this->noteUtil->getShareTypes($this->file($id));
+			self::assertSame(
+				$id === 7 ? [IShare::TYPE_USER, IShare::TYPE_LINK] : [],
+				$this->noteUtil->getShareTypes($this->file($id)),
+			);
 		}
 
-		self::assertSame(1, $this->getSharesByCalls);
+		self::assertSame(0, $this->getSharesByCalls);
 		self::assertSame(0, $this->getSharesInFolderCalls);
 	}
 
-	public function testAPreloadedShareThatNoLongerExistsIsNotReported(): void {
-		$root = $this->folder('/n');
-		$this->sharesInFolder['/n'] = [1 => $this->shares([IShare::TYPE_LINK])];
+	/** @return array<string, array{list<IShare::TYPE_*>, bool, string, string, list<string>, list<string>}> */
+	public static function uncertainShares(): array {
+		return [
+			'expired' => [[IShare::TYPE_USER], true, self::OWNER, self::OWNER, [], []],
+			'disabled initiator' => [[IShare::TYPE_USER], false, 'bob', self::OWNER, [self::OWNER], []],
+			'disabled owner' => [[IShare::TYPE_GROUP], false, 'bob', self::OWNER, ['bob'], []],
+			'shared by someone else' => [[IShare::TYPE_USER], false, self::OWNER, 'bob', [], []],
+			'link share of an owner without links' => [[IShare::TYPE_LINK], false, 'bob', self::OWNER, [], ['bob']],
+			'email share of an owner without links' => [[IShare::TYPE_EMAIL], false, 'bob', self::OWNER, [], ['bob']],
+		];
+	}
 
-		$this->noteUtil->loadShareTypes([$root], $this->notesIn($root, [1]));
+	/**
+	 * @param list<IShare::TYPE_*> $types
+	 * @param list<string> $disabledUsers
+	 * @param list<string> $usersWithoutLinks
+	 */
+	#[DataProvider('uncertainShares')]
+	public function testTheShareManagerDecidesAboutUncertainShares(
+		array $types,
+		bool $expired,
+		string $owner,
+		string $sharedBy,
+		array $disabledUsers,
+		array $usersWithoutLinks,
+	): void {
+		$this->disabledUsers = $disabledUsers;
+		$this->usersWithoutLinks = $usersWithoutLinks;
+		$root = $this->folder('/n');
+		$shares = $this->shares($types, $expired, $owner, $sharedBy);
+		$this->sharesInFolder['/n'] = [1 => $shares, 2 => $shares];
+		$this->sharesByFile['2:' . $types[0]] = $shares;
+
+		$this->noteUtil->loadShareTypes([$root], $this->notesIn($root, [1, 2]));
 
 		self::assertSame([], $this->noteUtil->getShareTypes($this->file(1)));
+		self::assertSame($types, $this->noteUtil->getShareTypes($this->file(2)));
+		self::assertSame(2, $this->getSharesByCalls);
+	}
+
+	public function testOneCertainShareIsEnoughForItsType(): void {
+		$root = $this->folder('/n');
+		$valid = $this->shares([IShare::TYPE_LINK]);
+		$expired = $this->shares([IShare::TYPE_LINK], expired: true);
+		$this->sharesInFolder['/n'] = [1 => [...$valid, ...$expired], 2 => [...$expired, ...$valid]];
+
+		$this->noteUtil->loadShareTypes([$root], $this->notesIn($root, [1, 2]));
+
+		self::assertSame([IShare::TYPE_LINK], $this->noteUtil->getShareTypes($this->file(1)));
+		self::assertSame([IShare::TYPE_LINK], $this->noteUtil->getShareTypes($this->file(2)));
+		self::assertSame(0, $this->getSharesByCalls);
 	}
 
 	public function testPreloadedShareTypesMatchThePerFileLookup(): void {
