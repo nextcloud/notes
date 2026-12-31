@@ -126,6 +126,10 @@ export default {
 	},
 
 	methods: {
+		refresh() {
+			this.mde?.codemirror.refresh()
+		},
+
 		initialize() {
 			const config = {
 				element: this.$el.lastElementChild.firstElementChild,

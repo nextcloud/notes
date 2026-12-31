@@ -122,4 +122,78 @@ class NoteTest extends NotesTestCase {
 	public function testEmptyNoteHasAnEmptyExcerpt(): void {
 		self::assertSame('', $this->note(self::NOTES_PATH . '/a.txt', '')->getExcerpt());
 	}
+	public function testMetadataIsExcludedFromExcerptButNotContent(): void {
+		$content = "<!-- ncnotes:metadata v1\ncolor=sky\n-->\n\nShopping\nmilk and eggs";
+		$note = $this->note(self::NOTES_PATH . '/Shopping.md', $content);
+		self::assertSame($content, $note->getContent());
+		self::assertSame('milk and eggs', $note->getExcerpt());
+	}
+
+	public function testPreserveModifiedOnlyWhenMarkdownBodyIsUnchanged(): void {
+		$original = "<!-- ncnotes:metadata v1\ncolor=sky\n-->\n\nShopping";
+		$parent = $this->createMock(Folder::class);
+		$parent->method('getFreeSpace')->willReturn(100000);
+		foreach (['Shopping' => true, 'Changed' => false] as $body => $metadataOnly) {
+			$file = $this->createMock(File::class);
+			$file->method('getParent')->willReturn($parent);
+			$file->method('isUpdateable')->willReturn(true);
+			$file->method('getContent')->willReturn($original);
+			$file->method('getMTime')->willReturn(123456);
+			$updated = "<!-- ncnotes:metadata v1\ncolor=rose\n-->\n\n" . $body;
+			$file->expects(self::once())->method('putContent')->with($updated);
+			if ($metadataOnly) {
+				$file->expects(self::once())->method('touch')->with(123456);
+			} else {
+				$file->expects(self::never())->method('touch');
+			}
+			(new Note($file, $parent, $this->noteUtil))->setContent($updated, true);
+		}
+	}
+
+	public static function deletionPermissions(): array {
+		return [
+			'writable and deletable' => [true, true, true],
+			'writable without delete' => [true, false, false],
+			'read-only with delete' => [false, true, false],
+			'read-only without delete' => [false, false, false],
+		];
+	}
+
+	#[DataProvider('deletionPermissions')]
+	public function testDeletionPermission(bool $writable, bool $deletable, bool $expected): void {
+		$file = $this->createMock(File::class);
+		$file->method('isUpdateable')->willReturn($writable);
+		$file->method('isDeletable')->willReturn($deletable);
+		$note = new Note($file, $this->createMock(Folder::class), $this->noteUtil);
+		self::assertSame($expected, $note->getDeletable());
+	}
+
+	public static function creationTimes(): array {
+		return [
+			'known timestamp' => [123456, false],
+			'unknown timestamp' => [0, false],
+			'excluded timestamp' => [123456, true],
+		];
+	}
+
+	#[DataProvider('creationTimes')]
+	public function testCreationTimeIsOptional(int $created, bool $excluded): void {
+		$file = $this->createMock(File::class);
+		$file->expects($excluded ? self::never() : self::once())->method('getCreationTime')->willReturn($created);
+		$noteUtil = $this->createMock(NoteUtil::class);
+		$noteUtil->util = $this->noteUtil->util;
+		$noteUtil->method('getPathForUser')->willReturn('/Notes/note.md');
+		$noteUtil->method('getShareTypes')->willReturn([]);
+		$exclude = ['id', 'title', 'modified', 'category', 'favorite', 'readonly', 'deletable', 'content'];
+		if ($excluded) {
+			$exclude[] = 'created';
+		}
+		$data = (new Note($file, $this->createMock(Folder::class), $noteUtil))->getData($exclude);
+		if (!$excluded && $created > 0) {
+			self::assertSame($created, $data['created']);
+		} else {
+			self::assertArrayNotHasKey('created', $data);
+		}
+	}
+
 }

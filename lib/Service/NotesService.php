@@ -155,6 +155,9 @@ class NotesService {
 		$notesFolder = $this->getNotesFolder($userId);
 		$file = self::getFileById($customExtension, $notesFolder, $id);
 		$this->noteUtil->ensureNoteIsWritable($file);
+		if (!$file->isDeletable()) {
+			throw new NoteNotWritableException();
+		}
 		$parent = $file->getParent();
 		$this->noteUtil->deleteAttachmentFolder($parent, $id);
 		$file->delete();

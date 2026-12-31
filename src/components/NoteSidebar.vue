@@ -123,6 +123,8 @@ export default {
 		ShareVariantOutlineIcon,
 	},
 
+	emits: ['update:open'],
+
 	data() {
 		return {
 			activeTab: 'sharing',
@@ -378,6 +380,7 @@ export default {
 			this.resetContext()
 			this.noteId = Number(noteId)
 			this.isOpen = true
+			this.$emit('update:open', true)
 			this.failedTabs.clear()
 			this.activeTab = tab
 
@@ -391,6 +394,7 @@ export default {
 		onToggle(open) {
 			if (!open) {
 				this.isOpen = false
+				this.$emit('update:open', false)
 			}
 		},
 

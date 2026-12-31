@@ -19,7 +19,17 @@ describe('notes store updateNote', () => {
 			category: '',
 			internalPath: '/Notes/A note.md',
 			readonly: false,
+			deletable: true,
 		})
+	})
+
+	it('keeps unsaved and conflicted notes when a background index no longer contains them', () => {
+		store.updateNote({ id: 2, title: 'Deleted elsewhere' })
+		store.updateNote({ id: 3, title: 'Conflict' })
+		store.setNoteAttribute({ noteId: 1, attribute: 'unsaved', value: true })
+		store.setNoteAttribute({ noteId: 3, attribute: 'conflict', value: { content: 'Remote' } })
+		store.updateNotes({ noteIds: [], notes: [] })
+		expect(store.notes.map((note) => note.id)).toEqual([1, 3])
 	})
 
 	it('takes the path a moved note reports', () => {
@@ -34,11 +44,16 @@ describe('notes store updateNote', () => {
 		expect(store.getNote(1).readonly).toBe(true)
 	})
 
-	it('keeps the path and the read-only marker when an update carries neither', () => {
+	it('keeps the path and permissions when an update carries neither', () => {
 		store.updateNote({ id: 1, title: 'Renamed' })
 
 		expect(store.getNote(1).internalPath).toBe('/Notes/A note.md')
 		expect(store.getNote(1).readonly).toBe(false)
+		expect(store.getNote(1).deletable).toBe(true)
 		expect(store.getNote(1).title).toBe('Renamed')
+	})
+	it('takes the deletion permission from a new server response', () => {
+		store.updateNote({ id: 1, deletable: false })
+		expect(store.getNote(1).deletable).toBe(false)
 	})
 })

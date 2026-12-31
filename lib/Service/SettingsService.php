@@ -75,6 +75,14 @@ class SettingsService {
 					return (bool)$value;
 				}
 			],
+			'boardViewEnabled' => [
+				'default' => false,
+				'validate' => static fn (mixed $value): bool => $value === true || $value === 'true',
+			],
+			'notesDarkMode' => [
+				'default' => false,
+				'validate' => static fn (mixed $value): bool => $value === true || $value === 'true',
+			],
 			'loadRecentOnStartUp' => [
 				'default' => true,
 				'validate' => function (mixed $value) : bool {
@@ -178,6 +186,7 @@ class SettingsService {
 	 * @throws \OCP\PreConditionNotMetException
 	 */
 	public function setPublic(string $uid, array $settings) : void {
+		unset($settings['boardViewEnabled'], $settings['notesDarkMode']);
 		if (array_key_exists('fileSuffix', $settings)
 			&& $settings['fileSuffix'] !== null
 			&& !in_array($settings['fileSuffix'], $this->defaultSuffixes)
@@ -242,12 +251,12 @@ class SettingsService {
 		if ($settings->fileSuffix === 'custom') {
 			$settings->fileSuffix = $settings->customSuffix;
 		}
-		unset($settings->customSuffix);
+		unset($settings->customSuffix, $settings->boardViewEnabled, $settings->notesDarkMode);
 		return $settings;
 	}
 
 	private function getAvailableEditorModes(): array {
-		return \OCP\Util::getVersion()[0] >= 26 && $this->appManager->isEnabledForUser('text')
+		return $this->appManager->isEnabledForUser('text')
 			? ['rich', 'edit', 'preview']
 			: ['edit', 'preview'];
 	}

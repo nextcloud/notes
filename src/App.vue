@@ -7,11 +7,20 @@
 	<EditorHint v-if="editorHint" @close="editorHint = false" />
 	<NcContent v-else
 		appName="notes"
-		:class="{ 'notes-zen': zenMode }"
+		:class="{ 'notes-zen': zenMode, 'notes-dark': notesDarkMode }"
 		:contentClass="{loading: loading.notes}"
 	>
-		<NcAppNavigation :class="{loading: loading.notes, 'icon-error': error}">
+		<NcAppNavigation :inert="boardNoteOpen || undefined" :class="{loading: loading.notes, 'icon-error': error}">
 			<template #list>
+				<NcAppNavigationItem v-if="boardEnabled && !loading.notes && !error"
+					:name="$route.name === 'board' ? t('notes', 'List view') : t('notes', 'Board view')"
+					@click.prevent="onToggleBoard"
+				>
+					<template #icon>
+						<ViewGridOutlineIcon v-if="$route.name !== 'board'" :size="20" />
+						<ViewListOutlineIcon v-else :size="20" />
+					</template>
+				</NcAppNavigationItem>
 				<CategoriesList :loading="loading.notes" :hideNewCategoryAction="!!error" />
 			</template>
 
@@ -36,7 +45,11 @@
 						</template>
 					</NcAppNavigationItem>
 				</ul>
-				<AppSettings v-if="!loading.notes && error !== true" v-model:open="settingsVisible" @reload="reloadNotes" />
+				<AppSettings v-if="!loading.notes && error !== true"
+					v-model:open="settingsVisible"
+					:changeBoardView="changeBoardView"
+					@reload="reloadNotes"
+				/>
 			</template>
 		</NcAppNavigation>
 
@@ -47,6 +60,7 @@
 				<p>{{ t('notes', 'Please see Nextcloud server log for details.') }}</p>
 			</div>
 		</NcAppContent>
+		<NcAppContent v-else-if="($route.name === 'board' || boardNoteOpen) && loading.notes" />
 		<router-view v-else @noteDeleted="onNoteDeleted" />
 		<!-- Wrapped in a div because NcButton's own scoped `position: relative` outranks any class we could add. -->
 		<div v-if="zenMode" class="zen-controls">
@@ -69,7 +83,7 @@
 				</template>
 			</NcButton>
 		</div>
-		<NoteSidebar />
+		<NoteSidebar v-if="!boardNoteOpen" />
 	</NcContent>
 </template>
 
@@ -86,13 +100,15 @@ import NcContent from '@nextcloud/vue/components/NcContent'
 import CogIcon from 'vue-material-design-icons/CogOutline.vue'
 import FocusIcon from 'vue-material-design-icons/ImageFilterCenterFocusStrongOutline.vue'
 import ShareVariantOutlineIcon from 'vue-material-design-icons/ShareVariantOutline.vue'
+import ViewGridOutlineIcon from 'vue-material-design-icons/ViewGridOutline.vue'
+import ViewListOutlineIcon from 'vue-material-design-icons/ViewListOutline.vue'
 import AppSettings from './components/AppSettings.vue'
 import CategoriesList from './components/CategoriesList.vue'
 import EditorHint from './components/Modal/EditorHint.vue'
 import NoteSidebar from './components/NoteSidebar.vue'
 import { config } from './config.js'
 import logger from './Logger.js'
-import { fetchNotes, noteExists, undoDeleteNote } from './NotesService.js'
+import { fetchNotes, noteExists, setSettings, undoDeleteNote } from './NotesService.js'
 import store from './store.js'
 
 import '@nextcloud/dialogs/style.css'
@@ -118,6 +134,8 @@ export default {
 		FocusIcon,
 		NoteSidebar,
 		ShareVariantOutlineIcon,
+		ViewGridOutlineIcon,
+		ViewListOutlineIcon,
 	},
 
 	setup() {
@@ -147,6 +165,18 @@ export default {
 	},
 
 	computed: {
+		notesDarkMode() {
+			return store.app.settings?.notesDarkMode === true
+		},
+
+		boardEnabled() {
+			return store.app.settings?.boardViewEnabled === true
+		},
+
+		boardNoteOpen() {
+			return this.$route.name === 'board-note'
+		},
+
 		numNotes() {
 			return store.notes.numNotes()
 		},
@@ -203,6 +233,7 @@ export default {
 	},
 
 	unmounted() {
+		window.removeEventListener('beforeunload', this.onClose)
 		document.removeEventListener('visibilitychange', this.onVisibilityChange)
 		document.removeEventListener('keydown', this.onKeyDown)
 		this.stopRefreshTimer()
@@ -218,6 +249,19 @@ export default {
 					}
 					if (data.notes !== null) {
 						this.error = false
+						if (this.boardNoteOpen) {
+							if (!this.boardEnabled) {
+								this.$router.replace({ name: 'note', params: this.$route.params })
+							}
+							return
+						}
+						if (this.$route.name === 'board' && this.boardEnabled) {
+							return
+						}
+						if (this.$route.name === 'loading' && this.boardEnabled) {
+							this.$router.push({ name: 'board' })
+							return
+						}
 						if (store.app.settings?.loadRecentOnStartUp) {
 							this.routeDefault(data.lastViewedNote)
 						} else {
@@ -266,9 +310,12 @@ export default {
 			}
 		},
 
-		reloadNotes() {
+		async reloadNotes() {
 			if (this.$route.path !== '/') {
-				this.$router.push('/')
+				await this.$router.push('/')
+				if (this.$route.path !== '/') {
+					return
+				}
 			}
 			store.notes.removeAllNotes()
 			store.sync.clearSyncCache()
@@ -289,26 +336,52 @@ export default {
 		routeFirst() {
 			const availableNotes = this.filteredNotes.filter((note) => !note.error && !note.deleting)
 			if (availableNotes.length > 0) {
-				this.routeToNote(availableNotes[0].id)
-			} else {
-				this.routeWelcome()
+				return this.routeToNote(availableNotes[0].id)
 			}
+			return this.routeWelcome()
 		},
 
 		routeWelcome() {
 			if (this.$route.name !== 'welcome') {
-				this.$router.push({ name: 'welcome' })
+				return this.$router.push({ name: 'welcome' })
 			}
 		},
 
 		routeToNote(id, query) {
 			const noteId = id.toString()
 			if (this.$route.name !== 'note' || this.$route.params.noteId !== noteId) {
-				this.$router.push({
+				return this.$router.push({
 					name: 'note',
 					params: { noteId },
 					query,
 				})
+			}
+		},
+
+		onToggleBoard() {
+			if (this.$route.name === 'board') {
+				this.routeFirst()
+			} else if (this.boardEnabled) {
+				this.$router.push({ name: 'board' })
+			}
+		},
+
+		async changeBoardView(enabled) {
+			// Leave through the normal route guard before disabling; a draft
+			// may be open on the board. A cancelled navigation cancels disabling.
+			if (!enabled && this.$route.name === 'board') {
+				await this.routeFirst()
+				if (this.$route.name === 'board') {
+					return
+				}
+			}
+			try {
+				await setSettings({ boardViewEnabled: enabled })
+				if (enabled && this.boardEnabled && this.$route.name !== 'board') {
+					await this.$router.push({ name: 'board' })
+				}
+			} catch {
+				// The existing settings service reports failures.
 			}
 		},
 
@@ -376,7 +449,9 @@ export default {
 				}
 			}
 			this.undoTimer = setTimeout(this.onRemoveUndoNotification, TOAST_UNDO_TIMEOUT)
-			this.routeFirst()
+			if (this.$route.name !== 'board' && !this.boardNoteOpen) {
+				this.routeFirst()
+			}
 		},
 
 		clearUndoTimer() {
@@ -455,6 +530,48 @@ export default {
 
 <style lang="scss">
 /* Not scoped: the hidden elements belong to @nextcloud/vue and to the server layout. */
+
+/* Locally theme Notes and its teleported Vue dialogs/popovers. Do not change the
+   user's server-wide Nextcloud appearance or other applications. */
+#content:has(#content-vue.notes-dark),
+#content-vue.notes-dark,
+body:has(#content-vue.notes-dark) .modal-mask,
+body:has(#content-vue.notes-dark) .v-popper__popper {
+	color-scheme: dark;
+	color: var(--color-main-text);
+	--color-main-background: #1b2027;
+	--color-main-background-blur: #1b2027e8;
+	--color-main-background-translucent: #1b2027c9;
+	--color-main-text: #e6e9ef;
+	--color-background-hover: #292f38;
+	--color-background-dark: #303741;
+	--color-background-darker: #3a424e;
+	--color-border: #424a56;
+	--color-border-dark: #606b79;
+	--color-border-maxcontrast: #929eaf;
+	--color-text-maxcontrast: #b7c1ce;
+	--color-text-maxcontrast-default: #b7c1ce;
+	--color-text-maxcontrast-background-blur: #b7c1ce;
+	--color-text-light: #d3dae4;
+	--color-text-lighter: #b7c1ce;
+	--color-primary-element: #8bc4f3;
+	--color-primary-element-hover: #b1d8f8;
+	--color-primary-element-text: #142537;
+	--color-primary-element-light: #253d53;
+	--color-primary-element-light-hover: #344c63;
+	--color-primary-element-light-text: #d3eaff;
+	--color-box-shadow: #0009;
+	--color-element-dark: #dce5ef;
+	--color-error: #f47e87;
+	--color-error-hover: #ffa8ae;
+	--color-error-text: #35161b;
+	--color-success: #86d4a3;
+	--color-success-hover: #b0e8c3;
+	--color-success-text: #143520;
+	--color-warning: #f3cb73;
+	--color-warning-hover: #ffdf97;
+	--color-warning-text: #34280d;
+}
 
 /* Same approach as the viewer app: hide the header instead of removing it, so the
    layout below it never reflows. */

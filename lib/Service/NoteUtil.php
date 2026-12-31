@@ -156,6 +156,7 @@ class NoteUtil {
 	}
 
 	public function getSafeTitle(string $content) : string {
+		$content = $this->stripBoardMetadata($content);
 		// sanitize: prevent directory traversal, illegal characters and unintended file names
 		$content = $this->sanitisePath($content);
 
@@ -199,7 +200,12 @@ class NoteUtil {
 		return trim($str);
 	}
 
+	public function stripBoardMetadata(string $content) : string {
+		return preg_replace('/\A<!-- ncnotes:metadata v1\r?\n[\s\S]*?\r?\n-->(?:\r?\n){2}/', '', $content, 1) ?? $content;
+	}
+
 	public function stripMarkdown(string $str) : string {
+		$str = $this->stripBoardMetadata($str);
 		// prepare content: remove markdown characters and empty spaces
 		$str = preg_replace("/^\s*[*+-]\s+/mu", '', $str); // list item
 		$str = preg_replace("/^#+\s+(.*?)\s*#*$/mu", '$1', $str); // headline
