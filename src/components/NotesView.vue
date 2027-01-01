@@ -93,7 +93,7 @@ import logger from '../Logger.js'
 import { createNote } from '../NotesService.js'
 import store from '../store.js'
 import { fetchNoteTemplates, fetchTemplateContent } from '../TemplateService.js'
-import { categoryLabel, isInCategory } from '../Util.js'
+import { categoryLabel, fitsTemplatePicker, isInCategory } from '../Util.js'
 
 export default {
 	name: 'NotesView',
@@ -310,6 +310,11 @@ export default {
 
 		async onNewNote() {
 			if (this.creatingNote || this.loadingTemplates || this.templatePickerOpen) {
+				return
+			}
+
+			if (!fitsTemplatePicker(window.innerHeight)) {
+				this.createNoteFromTemplate(null)
 				return
 			}
 
