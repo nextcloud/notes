@@ -8,6 +8,7 @@ import {
 	categoryLabel,
 	copyNote,
 	escapeHtml,
+	fitsTemplatePicker,
 	getDefaultSampleNote,
 	getDefaultSampleNoteTitle,
 	getDraggedNoteId,
@@ -116,6 +117,16 @@ describe('routeIsNewNote', () => {
 		['the query is empty', { query: {} }, false],
 	])('is %s', (_label, route, expected) => {
 		expect(routeIsNewNote(route)).toBe(expected)
+	})
+})
+
+describe('fitsTemplatePicker', () => {
+	it.each([
+		[146, false],
+		[400, false],
+		[401, true],
+	])('answers for a window %i pixels high', (height, expected) => {
+		expect(fitsTemplatePicker(height)).toBe(expected)
 	})
 })
 

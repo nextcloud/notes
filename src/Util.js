@@ -51,6 +51,16 @@ export function routeIsNewNote($route) {
 	return Object.hasOwn($route.query, 'new')
 }
 
+/**
+ * Whether a window is tall enough to show the template picker dialog.
+ *
+ * @param {number} windowHeight inner height of the window in pixels
+ * @return {boolean} whether the picker can be offered
+ */
+export function fitsTemplatePicker(windowHeight) {
+	return windowHeight > 400
+}
+
 export function isNoteDrag(event) {
 	const dt = event?.dataTransfer
 	if (!dt) {
