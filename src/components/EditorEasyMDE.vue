@@ -48,6 +48,7 @@ import NcActionButton from '@nextcloud/vue/components/NcActionButton'
 import NcActions from '@nextcloud/vue/components/NcActions'
 import ImageOutlineIcon from 'vue-material-design-icons/ImageOutline.vue'
 import ImagePlusOutlineIcon from 'vue-material-design-icons/ImagePlusOutline.vue'
+import { handleTextDrag } from '../editorDrag.js'
 import logger from '../Logger.js'
 import store from '../store.js'
 
@@ -121,6 +122,10 @@ export default {
 		this.mde.codemirror.focus()
 	},
 
+	beforeUnmount() {
+		this.stopTextDrag()
+	},
+
 	unmounted() {
 		this.mde = null
 	},
@@ -147,6 +152,9 @@ export default {
 				Home: 'goLineLeft',
 				End: 'goLineRight',
 			})
+
+			// the space around the editor belongs to the parent
+			this.stopTextDrag = handleTextDrag(this.mde.codemirror, this.$el.parentElement)
 
 			// pass event for changes
 			this.mde.codemirror.on('change', () => {
