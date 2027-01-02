@@ -5,32 +5,34 @@
 
 <template>
 	<div>
-		<div class="upload-button">
-			<NcActions
-				container=".upload-button"
-				menuAlign="right"
-			>
-				<template #icon>
-					<ImagePlusOutlineIcon :size="20" />
-				</template>
-				<NcActionButton
-					icon="icon-upload"
-					:closeAfterClick="true"
-					@click="onClickUploadImage"
-				>
-					{{ t('notes', 'Upload image') }}
-				</NcActionButton>
-				<NcActionButton
-					:closeAfterClick="true"
-					@click="onClickInsertImage"
+		<Teleport defer to="#note-editor-buttons">
+			<div class="upload-button">
+				<NcActions
+					container=".upload-button"
+					menuAlign="right"
 				>
 					<template #icon>
-						<ImageOutlineIcon :size="20" />
+						<ImagePlusOutlineIcon :size="20" />
 					</template>
-					{{ t('notes', 'Insert image') }}
-				</NcActionButton>
-			</NcActions>
-		</div>
+					<NcActionButton
+						icon="icon-upload"
+						:closeAfterClick="true"
+						@click="onClickUploadImage"
+					>
+						{{ t('notes', 'Upload image') }}
+					</NcActionButton>
+					<NcActionButton
+						:closeAfterClick="true"
+						@click="onClickInsertImage"
+					>
+						<template #icon>
+							<ImageOutlineIcon :size="20" />
+						</template>
+						{{ t('notes', 'Insert image') }}
+					</NcActionButton>
+				</NcActions>
+			</div>
+		</Teleport>
 		<div class="markdown-editor" @click="onClickEditor">
 			<textarea />
 		</div>
@@ -388,14 +390,5 @@ export default {
 .CodeMirror .cm-formatting-task.cm-property ~ span {
 	opacity: 0.5;
 	text-decoration: line-through;
-}
-
-.upload-button {
-	position: fixed;
-	inset-inline-end: 64px;
-	z-index: 10;
-	height: 40px;
-	margin-inline-end: 5px;
-	top: 65px;
 }
 </style>
