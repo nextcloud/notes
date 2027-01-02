@@ -16,14 +16,37 @@
 							{{ t('notes', 'New note') }}
 						</NcButton>
 					</div>
-					<NcTextField
-						v-model="searchText"
-						:label="t('notes', 'Search for notes')"
-						:showTrailingButton="searchText !== ''"
-						trailingButtonIcon="close"
-						:trailingButtonLabel="t('Clear search')"
-						@trailingButtonClick="searchText = ''"
-					/>
+					<div class="content-list__filter">
+						<NcTextField
+							v-model="searchText"
+							:label="t('notes', 'Search for notes')"
+							:showTrailingButton="searchText !== ''"
+							trailingButtonIcon="close"
+							:trailingButtonLabel="t('Clear search')"
+							@trailingButtonClick="searchText = ''"
+						/>
+						<NcActions class="sort-menu"
+							:aria-label="t('notes', 'Sort notes')"
+							:forceMenu="true"
+						>
+							<template #icon>
+								<SortAlphabeticalAscendingIcon v-if="sortMode === 'title'" :size="20" />
+								<SortClockDescendingOutlineIcon v-else :size="20" />
+							</template>
+							<NcActionButton :closeAfterClick="true" @click="onSetSortMode('modified')">
+								<template #icon>
+									<SortClockDescendingOutlineIcon :size="20" />
+								</template>
+								{{ t('notes', 'Sort by modification date') }}
+							</NcActionButton>
+							<NcActionButton :closeAfterClick="true" @click="onSetSortMode('title')">
+								<template #icon>
+									<SortAlphabeticalAscendingIcon :size="20" />
+								</template>
+								{{ t('notes', 'Sort alphabetically') }}
+							</NcActionButton>
+						</NcActions>
+					</div>
 				</div>
 
 				<NotesList v-if="groupedNotes.length === 1"
@@ -79,18 +102,22 @@
 <script>
 
 import { showError } from '@nextcloud/dialogs'
+import NcActionButton from '@nextcloud/vue/components/NcActionButton'
+import NcActions from '@nextcloud/vue/components/NcActions'
 import NcAppContent from '@nextcloud/vue/components/NcAppContent'
 import NcAppContentDetails from '@nextcloud/vue/components/NcAppContentDetails'
 import NcAppContentList from '@nextcloud/vue/components/NcAppContentList'
 import NcButton from '@nextcloud/vue/components/NcButton'
 import NcTextField from '@nextcloud/vue/components/NcTextField'
 import PlusIcon from 'vue-material-design-icons/Plus.vue'
+import SortAlphabeticalAscendingIcon from 'vue-material-design-icons/SortAlphabeticalAscending.vue'
+import SortClockDescendingOutlineIcon from 'vue-material-design-icons/SortClockDescendingOutline.vue'
 import Note from './Note.vue'
 import NotesCaption from './NotesCaption.vue'
 import NotesList from './NotesList.vue'
 import TemplatePicker from './TemplatePicker.vue'
 import logger from '../Logger.js'
-import { createNote } from '../NotesService.js'
+import { createNote, setSettings } from '../NotesService.js'
 import store from '../store.js'
 import { fetchNoteTemplates, fetchTemplateContent } from '../TemplateService.js'
 import { categoryLabel, isInCategory } from '../Util.js'
@@ -99,6 +126,8 @@ export default {
 	name: 'NotesView',
 
 	components: {
+		NcActions,
+		NcActionButton,
 		NcAppContent,
 		NcAppContentList,
 		NcAppContentDetails,
@@ -108,6 +137,8 @@ export default {
 		NotesList,
 		NotesCaption,
 		PlusIcon,
+		SortAlphabeticalAscendingIcon,
+		SortClockDescendingOutlineIcon,
 		TemplatePicker,
 	},
 
@@ -167,8 +198,16 @@ export default {
 			}
 		},
 
-		// group notes by time ("All notes") or by category (if category chosen)
+		sortMode() {
+			return store.app.settings.sortMode === 'title' ? 'title' : 'modified'
+		},
+
+		// group notes by time ("All notes") or by category (if category chosen);
+		// the alphabetical order is one list, time or category captions would not match it
 		groupedNotes() {
+			if (this.sortMode === 'title') {
+				return [{ notes: this.displayedNotes }]
+			}
 			if (this.category === null) {
 				return this.displayedNotes.reduce((g, note) => {
 					const timeslot = this.getTimeslotFromNote(note)
@@ -308,6 +347,14 @@ export default {
 			store.notes.setSelectedCategory(category)
 		},
 
+		onSetSortMode(mode) {
+			if (this.sortMode === mode) {
+				return
+			}
+			store.app.settings.sortMode = mode
+			setSettings(store.app.settings)
+		},
+
 		async onNewNote() {
 			if (this.creatingNote || this.loadingTemplates || this.templatePickerOpen) {
 				return
@@ -410,6 +457,16 @@ export default {
 .content-list__actions {
 	display: flex;
 	margin-bottom: 6px;
+}
+
+.content-list__filter {
+	display: flex;
+	align-items: center;
+	gap: var(--default-grid-baseline);
+}
+
+.content-list__filter :deep(.input-field) {
+	flex: 1;
 }
 
 .content-list__actions :deep(.button-vue) {
